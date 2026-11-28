@@ -1,0 +1,32 @@
+{
+  "name": "open.project",
+  "private": true,
+  "type": "module",
+  "description": "GitHub-first project management. GitHub is the source of truth; the web app and Discord are interfaces onto it.",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run dev --workspaces --if-present",
+    "dev:server": "npm run dev -w @open-project/server",
+    "dev:web": "npm run dev -w @open-project/web",
+    "build": "npm run build -w @open-project/web",
+    "start": "npm run start -w @open-project/server",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "discord:register": "npm run register -w @open-project/discord",
+    "db:migrate": "npm run migrate -w @open-project/store"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "^5.1.2"
+  }
+}

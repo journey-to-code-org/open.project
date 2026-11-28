@@ -1,0 +1,18 @@
+{
+  "name": "@open-project/discord",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "register": "tsx --env-file-if-exists=../../.env scripts/register.ts"
+  },
+  "dependencies": {
+    "@open-project/core": "*",
+    "@open-project/store": "*",
+    "@open-project/sync": "*",
+    "discord.js": "^14.16.0"
+  }
+}

@@ -253,6 +253,8 @@ describe("parseIntakeTemplate", () => {
       ["eleven labels", `name: N\ndescription: D\nlabels: [a, b, c, d, e, f, g, h, i, j, k]\nbody:\n  - type: markdown\n`, "Template labels must be up to 10 names of 1 to 50 characters"],
       ["a label of 51 characters", `name: N\ndescription: D\nlabels: ["${"l".repeat(51)}"]\nbody:\n  - type: markdown\n`, "Template labels must be up to 10 names of 1 to 50 characters"],
       ["a project without a number", "name: N\ndescription: D\nprojects: [Potomac-Solutions]\nbody:\n  - type: markdown\n", "Template projects must be owner/number references"],
+      ["eleven projects", `name: N\ndescription: D\nprojects: [${Array.from({ length: 11 }, (_, i) => `acme/${i + 1}`).join(", ")}]\nbody:\n  - type: markdown\n`, "Template projects must be up to 10 owner/number references"],
+      ["a description of 501 characters", `name: N\ndescription: "${"d".repeat(501)}"\nbody:\n  - type: markdown\n`, "Template description must be 1 to 500 characters"],
       ["an empty body", "name: N\ndescription: D\nbody: []\n", "Template body must be a list of 1 to 30 fields"],
       ["thirty-one body items", `name: N\ndescription: D\nbody:\n${"  - type: markdown\n".repeat(31)}`, "Template body must be a list of 1 to 30 fields"],
       ["an unsupported type on field 3", withBody("  - type: markdown\n  - type: input\n    id: a\n    attributes:\n      label: A\n  - type: select\n    attributes:\n      label: B\n"), "Template field 3 has an unsupported type"],

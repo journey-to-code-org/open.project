@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GitHubRequestError } from "./rest";
 import { RepoGateway } from "./repos";
+import { READ_INTAKE_TEMPLATES } from "./repos-queries";
 import { fakeGql, fakeRest } from "./testing";
 import { NotFoundError } from "./types";
 
@@ -393,6 +394,10 @@ describe("RepoGateway issue forms", () => {
   function directory(...entries: unknown[]) {
     return { repository: { object: { __typename: "Tree", entries } } };
   }
+
+  it("reads the default branch's issue template directory, in the one query that names it", () => {
+    expect(READ_INTAKE_TEMPLATES).toContain('object(expression: "HEAD:.github/ISSUE_TEMPLATE")');
+  });
 
   it("returns the .yml and .yaml templates, without config.yml, other files, or subdirectories", async () => {
     const { fn, calls } = fakeGql({

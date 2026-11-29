@@ -64,7 +64,7 @@ body:
 | `description` | yes | 1 to 500 characters. Shown under the name. |
 | `title` | no | Text put in front of the client's title, for example `"[Website] "`. One line, at most 200 characters. |
 | `labels` | no | One label name or a list of up to 10, each at most 50 characters. Applied when the repository has a label with exactly that name. |
-| `projects` | no | One `owner/number` board or a list. Each board is added when the client can read it. |
+| `projects` | no | Up to 10 `owner/number` boards. Each board is added when the client can read it. |
 | `body` | yes | A list of 1 to 30 items, described below. |
 | `assignees` | no | Ignored. |
 
@@ -88,6 +88,9 @@ be unique within the form. It cannot be `title`, or a word that JavaScript objec
 or `__proto__`. When it is left out, an id is made from the label, and a counter is added when it would repeat.
 Duplicate ids are an error.
 
+Two files whose names differ only in extension, such as `bug.yaml` and `bug.yml`, share one name. Only the first,
+in GitHub's order, can be used, and the other is listed as skipped. Give the two forms different names.
+
 ## What clients see
 
 - Each form in the list, with its name, its description and a **Start** button.
@@ -95,11 +98,14 @@ Duplicate ids are an error.
   for example "Template field 3 has an unsupported type". The reason never includes the file's text.
 - Required fields are marked "(required)". A rejected submission lists its errors at the top of the form
   and under each field.
-- On a **public** repository, submitting shows the visibility warning first. Confirming makes the request
-  public as soon as the issue is created, and the server checks the confirmation itself
-  ([privacy rule 6](privacy-and-visibility.md)).
+- On a **public** repository, the form shows the visibility warning before you submit, and the button reads
+  **Create public request**. Submitting is the confirmation: the issue is public as soon as it is created, and
+  the server checks the confirmation itself ([privacy rule 6](privacy-and-visibility.md)).
 - After a request is created, the client gets a link to the new issue. Labels or boards that could not be
   used are listed in plain words. The issue is still created.
+- If the person leaves the form while a request is being created, the request is still made. When they come back,
+  the form shows the outcome and cannot be sent a second time while the first create runs. A page reload is not
+  covered: the request may still have been made, so check the repository's issues before sending it again.
 
 ## Rules
 

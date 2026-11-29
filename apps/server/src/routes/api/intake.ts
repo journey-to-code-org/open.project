@@ -1,4 +1,4 @@
-import { checkIntake, GraphQLRequestError, InvalidInputError, NotFoundError, parseIntakeTemplate, type ActingGateways, type IntakeTemplate } from "@open-project/core";
+import { checkIntake, GitHubRequestError, GraphQLRequestError, InvalidInputError, NotFoundError, parseIntakeTemplate, type ActingGateways, type IntakeTemplate } from "@open-project/core";
 import type { FastifyInstance } from "fastify";
 import { actingFor, assertVisibilityConfirmed, repoParams, visibilityConfirm, type RepoPathParams } from "./repos";
 import type { ApiOptions } from "./shared";
@@ -24,9 +24,14 @@ function parseForm(slug: string, text: string): ParsedForm {
   }
 }
 
-/** A board the client cannot read: it is missing, or GitHub will not show it to this person. */
+/**
+ * A board the client cannot read: it is missing, or GitHub will not show it to this person. The acting gateways turn a
+ * GraphQL FORBIDDEN into a 403 before the route sees it, so both shapes count.
+ */
 function isNotReadable(err: unknown): boolean {
-  return err instanceof NotFoundError || (err instanceof GraphQLRequestError && (err.type === "NOT_FOUND" || err.type === "FORBIDDEN"));
+  if (err instanceof NotFoundError) return true;
+  if (err instanceof GitHubRequestError) return err.status === 403;
+  return err instanceof GraphQLRequestError && (err.type === "NOT_FOUND" || err.type === "FORBIDDEN");
 }
 
 /**
@@ -44,6 +49,10 @@ async function resolveBoard(projects: ActingGateways["projects"], ref: string): 
     throw err;
   }
 }
+
+/** The reason for a file whose name an earlier file already uses. Only the first file with a name can be reached. */
+const SAME_NAME =
+  "Another form has the same file name apart from its extension, so this one cannot be used. Remove one of the two files.";
 
 const formParams = {
   ...repoParams,
@@ -78,7 +87,14 @@ export async function intakeRoutes(app: FastifyInstance, opts: ApiOptions) {
     const files = await g.repos.readIntakeTemplates(req.params.owner, req.params.repo);
     const templates: IntakeTemplateView[] = [];
     const skipped: { slug: string; reason: string }[] = [];
+    const seen = new Set<string>();
     for (const file of files) {
+      // POST reaches the first file with a name, so a later file that repeats it is listed as skipped.
+      if (seen.has(file.slug)) {
+        skipped.push({ slug: file.slug, reason: SAME_NAME });
+        continue;
+      }
+      seen.add(file.slug);
       const parsed = parseForm(file.slug, file.text);
       if (parsed.ok) {
         const { slug, name, description, titlePrefix, fields } = parsed.template;

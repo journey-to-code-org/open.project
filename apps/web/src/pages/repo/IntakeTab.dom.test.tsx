@@ -5,7 +5,7 @@ import { ApiError } from "../../api/client";
 import { IntakeCheckError, listIntake, submitIntake, type IntakeField, type IntakeList, type IntakeTemplateView } from "../../api/intake";
 import type { RepoWithPolicy } from "../../api/repos";
 import { expectNoAxeViolations } from "../../test-dom";
-import { IntakeTab } from "./IntakeTab";
+import { IntakeTab, resetIntakeSessions } from "./IntakeTab";
 
 // The list and the submit come from the intake api module, which is replaced with stubs so no request is sent.
 // The real module is kept for its error class.
@@ -73,6 +73,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  resetIntakeSessions();
   vi.resetAllMocks();
 });
 
@@ -202,6 +203,56 @@ describe("IntakeTab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create public request" }));
     await screen.findByText("Request created");
     expect(vi.mocked(submitIntake).mock.calls[0]?.[3]).toHaveProperty("visibilityConfirm", "PUBLIC");
+  });
+
+  it("Back returns focus to the Start button of the form it closed", async () => {
+    render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    const start = await screen.findByRole("button", { name: /^Start\s*Bug report$/ });
+    expect(document.activeElement).toBe(start);
+  });
+
+  it("a create still running when the person leaves is shown when they return, and is not sent twice", async () => {
+    let finish: (created: typeof CREATED) => void = () => {};
+    vi.mocked(submitIntake).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const first = render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    fillValid();
+    submitForm();
+    await waitFor(() => expect(submitIntake).toHaveBeenCalledTimes(1));
+    first.unmount();
+
+    render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    expect((screen.getByRole("button", { name: /^Creating/ }) as HTMLButtonElement).disabled).toBe(true);
+    finish(CREATED);
+    await screen.findByText("Request created");
+    expect(submitIntake).toHaveBeenCalledTimes(1);
+  });
+
+  it("a finished create is shown when they return, until Submit another clears it", async () => {
+    vi.mocked(submitIntake).mockResolvedValueOnce(CREATED);
+    const first = render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    fillValid();
+    submitForm();
+    await screen.findByText("Request created");
+    first.unmount();
+
+    render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    await screen.findByText("Request created");
+    fireEvent.click(screen.getByRole("button", { name: "Submit another" }));
+    expect((screen.getByLabelText("Summary (required)") as HTMLInputElement).value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Start\s*Bug report$/ }));
+    expect(screen.queryByText("Request created")).toBeNull();
   });
 
   it("Back returns to the list of request forms", async () => {

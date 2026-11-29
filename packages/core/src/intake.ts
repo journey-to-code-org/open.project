@@ -72,6 +72,7 @@ const LIMITS = {
   titlePrefix: 200,
   templateLabel: 50,
   templateLabels: 10,
+  templateProjects: 10,
   fields: 30,
   fieldLabel: 200,
   options: 100,
@@ -91,6 +92,7 @@ const MSG = {
   titleLine: "Template title must be one line of text",
   labels: "Template labels must be up to 10 names of 1 to 50 characters",
   projects: "Template projects must be owner/number references",
+  projectCount: "Template projects must be up to 10 owner/number references",
   body: "Template body must be a list of 1 to 30 fields",
 } as const;
 
@@ -218,7 +220,9 @@ function templateLabels(value: unknown): string[] {
 }
 
 function templateProjects(value: unknown): string[] {
-  return listOfStrings(value, MSG.projects).map((item) => {
+  const items = listOfStrings(value, MSG.projects);
+  if (items.length > LIMITS.templateProjects) fail(MSG.projectCount);
+  return items.map((item) => {
     const ref = typeof item === "string" ? item.trim() : "";
     if (!PROJECT_PATTERN.test(ref)) fail(MSG.projects);
     return ref;

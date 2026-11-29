@@ -165,6 +165,25 @@ export function skippedNotes(skipped: IntakeCreated["skipped"]): string[] {
   return notes;
 }
 
+// ---- creates that outlive the form ----
+
+/**
+ * A create for one form, from the moment it is sent until the person dismisses its outcome. The registry is module-level, so
+ * leaving the Requests tab mid-create does not lose the outcome, and the form cannot be sent again while its first create runs.
+ * A page reload clears it, and the request may still have been made.
+ */
+type Session = { status: "pending"; promise: Promise<IntakeCreated> } | { status: "created"; created: IntakeCreated };
+const sessions = new Map<string, Session>();
+
+function sessionKey(owner: string, repo: string, slug: string): string {
+  return `${owner}/${repo}/${slug}`;
+}
+
+/** Forgets every create the tab knows about. The tests use it between cases. */
+export function resetIntakeSessions(): void {
+  sessions.clear();
+}
+
 // ---- the tab ----
 
 export function IntakeTab({ owner, repo, info }: RepoProps) {
@@ -189,8 +208,30 @@ export function IntakeTab({ owner, repo, info }: RepoProps) {
     };
   }, [owner, repo]);
 
+  // Back returns focus to the Start button of the form it closed. Without this, focus is lost with the form.
+  const startButtons = useRef(new Map<string, HTMLButtonElement>());
+  const returnTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (active === null && returnTo.current !== null) {
+      startButtons.current.get(returnTo.current)?.focus();
+      returnTo.current = null;
+    }
+  }, [active]);
+
   if (active) {
-    return <IntakeForm key={active.slug} owner={owner} repo={repo} info={info} template={active} onBack={() => setActive(null)} />;
+    return (
+      <IntakeForm
+        key={active.slug}
+        owner={owner}
+        repo={repo}
+        info={info}
+        template={active}
+        onBack={() => {
+          returnTo.current = active.slug;
+          setActive(null);
+        }}
+      />
+    );
   }
 
   return (
@@ -209,12 +250,20 @@ export function IntakeTab({ owner, repo, info }: RepoProps) {
           Loading request forms…
         </p>
       )}
-      {list && <TemplateList list={list} onStart={(template) => setActive(template)} />}
+      {list && <TemplateList list={list} buttons={startButtons.current} onStart={(template) => setActive(template)} />}
     </div>
   );
 }
 
-function TemplateList({ list, onStart }: { list: IntakeList; onStart: (template: IntakeTemplateView) => void }) {
+function TemplateList({
+  list,
+  buttons,
+  onStart,
+}: {
+  list: IntakeList;
+  buttons: Map<string, HTMLButtonElement>;
+  onStart: (template: IntakeTemplateView) => void;
+}) {
   return (
     <>
       {list.templates.length === 0 && (
@@ -227,7 +276,15 @@ function TemplateList({ list, onStart }: { list: IntakeList; onStart: (template:
               <h3>{template.name}</h3>
               {template.description && <p className="muted">{template.description}</p>}
             </div>
-            <button type="button" className="button primary" onClick={() => onStart(template)}>
+            <button
+              type="button"
+              className="button primary"
+              ref={(el) => {
+                if (el) buttons.set(template.slug, el);
+                else buttons.delete(template.slug);
+              }}
+              onClick={() => onStart(template)}
+            >
               Start<span className="sr-only"> {template.name}</span>
             </button>
           </li>
@@ -260,8 +317,12 @@ function IntakeForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [visibilityNeeded, setVisibilityNeeded] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [created, setCreated] = useState<IntakeCreated | null>(null);
+  const key = sessionKey(owner, repo, template.slug);
+  const [submitting, setSubmitting] = useState(() => sessions.get(key)?.status === "pending");
+  const [created, setCreated] = useState<IntakeCreated | null>(() => {
+    const session = sessions.get(key);
+    return session?.status === "created" ? session.created : null;
+  });
   const [round, setRound] = useState(0);
   const titleId = useId();
   const titleErrorId = `${titleId}-error`;
@@ -280,9 +341,30 @@ function IntakeForm({
   useEffect(() => {
     if (created) createdRef.current?.focus();
   }, [created]);
+  // A create sent before this form opened (the person left the tab and came back) reports its outcome here.
+  useEffect(() => {
+    const session = sessions.get(key);
+    if (session?.status !== "pending") return;
+    let alive = true;
+    session.promise.then(
+      (result) => {
+        if (!alive) return;
+        setSubmitting(false);
+        setCreated(result);
+      },
+      (err: unknown) => {
+        if (!alive) return;
+        setSubmitting(false);
+        setFormError(errorText(err));
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [key]);
 
   async function send(confirm: "PUBLIC" | undefined) {
-    if (inFlight.current) return;
+    if (inFlight.current || sessions.get(key)?.status === "pending") return;
     const problems = clientErrors(template, form);
     if (Object.keys(problems).length > 0) {
       setFormError(null);
@@ -293,9 +375,16 @@ function IntakeForm({
     setErrors({});
     setFormError(null);
     setSubmitting(true);
+    const body = toSubmitBody(template, form);
+    const pending = submitIntake(owner, repo, template.slug, { ...body, ...(confirm ? { visibilityConfirm: confirm } : {}) });
+    sessions.set(key, { status: "pending", promise: pending });
+    // The registry keeps the outcome whatever this form does: a created request is remembered, a failure is forgotten.
+    pending.then(
+      (result) => sessions.set(key, { status: "created", created: result }),
+      () => sessions.delete(key),
+    );
     try {
-      const body = toSubmitBody(template, form);
-      const result = await submitIntake(owner, repo, template.slug, { ...body, ...(confirm ? { visibilityConfirm: confirm } : {}) });
+      const result = await pending;
       setVisibilityNeeded(false);
       setCreated(result);
     } catch (err) {
@@ -314,6 +403,7 @@ function IntakeForm({
   }
 
   function submitAnother() {
+    sessions.delete(key);
     setCreated(null);
     setForm(initialState(template));
     setErrors({});

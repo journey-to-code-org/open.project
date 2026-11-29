@@ -1,4 +1,4 @@
-import { GraphQLRequestError, NotFoundError, parseIntakeTemplate, renderIntakeBody, type ActingGateways, type RepoInfo } from "@open-project/core";
+import { GitHubRequestError, GraphQLRequestError, NotFoundError, parseIntakeTemplate, renderIntakeBody, type ActingGateways, type RepoInfo } from "@open-project/core";
 import { MemoryStore } from "@open-project/store";
 import { describe, expect, it, vi } from "vitest";
 import { buildApp } from "../../app";
@@ -42,6 +42,9 @@ body:
 `;
 
 const BROKEN = "name: Broken Form\n";
+
+// A second file under the same name apart from its extension. It shares the slug "request", so only the first is reachable.
+const SECOND_FORM = FORM.replace("Request a change", "Second request").replace('title: "[Request] "', 'title: "[Second] "');
 
 const ANSWERS = { summary: "The menu overlaps", details: "On narrow screens", area: "Web", terms: ["I read the guide"] };
 const SUBMIT = { title: "  Fix the menu  ", answers: ANSWERS };
@@ -130,6 +133,14 @@ describe("GET /api/repos/:owner/:repo/intake", () => {
     expect(body.skipped.map((s) => s.slug)).toEqual(["broken"]);
     expect(body.skipped[0]?.reason.length).toBeGreaterThan(0);
     expect(res.body).not.toContain("Broken Form");
+  });
+
+  it("lists the first of two files that share a name, and skips the other with the reason", async () => {
+    const { get } = await start(fakeGateways({ forms: [{ slug: "request", text: FORM }, { slug: "request", text: SECOND_FORM }] }));
+    const res = await get(`${BASE}/intake`);
+    const body = res.json() as { templates: { name: string }[]; skipped: { slug: string; reason: string }[] };
+    expect(body.templates.map((t) => t.name)).toEqual(["Request a change"]);
+    expect(body.skipped).toEqual([{ slug: "request", reason: expect.stringContaining("same file name") }]);
   });
 
   it("answers 404 when the repository is not readable", async () => {
@@ -231,6 +242,14 @@ describe("POST /api/repos/:owner/:repo/intake/:slug", () => {
     expect(gateways.issues.create).toHaveBeenCalledTimes(1);
   });
 
+  it("posts to the form the list shows for a shared name, and never to the other", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }, { slug: "request", text: SECOND_FORM }] });
+    const { post } = await start(gateways);
+    const res = await post(`${BASE}/intake/request`, SUBMIT);
+    expect(res.statusCode).toBe(201);
+    expect(gateways.issues.create).toHaveBeenCalledWith("R_1", expect.objectContaining({ title: "[Request] Fix the menu" }));
+  });
+
   it("answers 409 when the repository has issues turned off, before reading the forms, and creates nothing", async () => {
     const gateways = fakeGateways({ repo: { hasIssuesEnabled: false }, forms: [{ slug: "request", text: FORM }] });
     const { post } = await start(gateways);
@@ -262,7 +281,8 @@ describe("POST /api/repos/:owner/:repo/intake/:slug", () => {
 
   it("skips a board the client cannot read, and fails the whole request on any other GitHub failure, creating nothing", async () => {
     const unreadable = fakeGateways({ forms: [{ slug: "request", text: FORM }], boards: { "acme#9": "PVT_9" } });
-    unreadable.projects.findProjectId.mockRejectedValueOnce(new GraphQLRequestError("FORBIDDEN", "Resource not accessible", 200));
+    // What the acting gateways hand the route for a GraphQL FORBIDDEN: gateways.ts maps it to a 403 before the route sees it.
+    unreadable.projects.findProjectId.mockRejectedValueOnce(new GitHubRequestError(403, "Resource not accessible"));
     const { post } = await start(unreadable);
     const skipped = await post(`${BASE}/intake/request`, SUBMIT);
     expect(skipped.statusCode).toBe(201);

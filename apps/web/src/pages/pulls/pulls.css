@@ -1,0 +1,123 @@
+/* Pull request pages (WP-WEB-PULLS). Every rule is scoped under .pulls-scope, the root class of PullsTab,
+   ReleaseTab and PullPage, so nothing here reaches another package's page. Colours come from the shell's
+   tokens (styles.css), so light and dark mode follow them. */
+
+.pulls-scope .stack { display: grid; gap: 12px; }
+.pulls-scope .button-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pulls-scope .chip-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.pulls-scope .plain-list { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.pulls-scope .plain-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.pulls-scope .pulls-section { margin: 20px 0; min-width: 0; }
+.pulls-scope .pulls-section > h2, .pulls-scope .pulls-section > h3 { margin: 0 0 8px; }
+.pulls-scope fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 12px; margin: 0; min-width: 0; }
+.pulls-scope legend { font-size: 13px; color: var(--muted); padding: 0 4px; }
+.pulls-scope .radio-group { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.pulls-scope .radio { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
+.pulls-scope .inline-fields { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; }
+.pulls-scope .inline-fields .grow { flex: 1 1 220px; }
+.pulls-scope .field { font-size: 14px; }
+.pulls-scope .field input, .pulls-scope .field select, .pulls-scope .field textarea { width: 100%; }
+.pulls-scope .field-error { font-size: 13px; }
+.pulls-scope textarea { resize: vertical; }
+
+/* Badges for checks, deployments and gates. Words carry the meaning; colour only repeats it. */
+.pulls-scope .state-badge,
+.pulls-scope .gate-badge {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  background: var(--panel);
+  white-space: nowrap;
+}
+.pulls-scope .state-badge.success, .pulls-scope .gate-badge.pass { color: var(--accent); border-color: var(--accent); }
+.pulls-scope .state-badge.failure, .pulls-scope .gate-badge.fail { color: var(--err); border-color: var(--err); }
+.pulls-scope .state-badge.pending { color: var(--warn); border-color: var(--warn); }
+.pulls-scope .gate-inline.pass { color: var(--accent); }
+.pulls-scope .gate-inline.fail { color: var(--err); }
+
+/* Queue */
+.pulls-scope .pulls-filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; margin: 8px 0; }
+.pulls-scope .pulls-filters .field { flex: 1 1 160px; max-width: 260px; }
+.pulls-scope .filter-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pulls-scope .pulls-filters .error { flex-basis: 100%; margin: 0; }
+.pulls-scope .table-wrap { max-width: 100%; overflow-x: auto; }
+.pulls-scope .data-table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.pulls-scope .data-table th, .pulls-scope .data-table td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.pulls-scope .data-table thead th { font-size: 13px; color: var(--muted); font-weight: 600; }
+.pulls-scope .data-table code { overflow-wrap: anywhere; }
+.pulls-scope .pulls-table .pill { margin-left: 6px; }
+
+/* Checks and gates */
+.pulls-scope .check-list, .pulls-scope .gate-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pulls-scope .check-row, .pulls-scope .gate { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.pulls-scope .check-name, .pulls-scope .gate-message { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.pulls-scope .gate-id { font-size: 11px; }
+
+/* Pull request page */
+.pulls-scope .pull-meta { line-height: 1.6; }
+.pulls-scope .pull-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 24px; align-items: start; }
+.pulls-scope .pull-main, .pulls-scope .pull-side { min-width: 0; }
+.pulls-scope .pull-side .pulls-section { margin-top: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.pulls-scope .pull-side .pulls-section + .pulls-section { margin-top: 16px; }
+
+/* Diffs */
+.pulls-scope .diff-file { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); margin: 16px 0; min-width: 0; }
+.pulls-scope .diff-file > p, .pulls-scope .diff-file > .unplaced-threads, .pulls-scope .diff-file > form { margin: 0; padding: 10px 12px; }
+.pulls-scope .diff-file-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.pulls-scope .diff-path { margin: 0; font-size: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.pulls-scope .diff-scroll { max-width: 100%; overflow-x: auto; }
+.pulls-scope .diff-table { width: 100%; border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+.pulls-scope .diff-table td { padding: 0 6px; vertical-align: top; }
+.pulls-scope .diff-num { width: 3.6em; text-align: right; color: var(--muted); user-select: none; }
+.pulls-scope .diff-mark { width: 1.4em; text-align: center; color: var(--muted); user-select: none; }
+.pulls-scope .diff-code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pulls-scope .diff-row.add { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+.pulls-scope .diff-row.del { background: color-mix(in srgb, var(--err) 12%, var(--panel)); }
+.pulls-scope .diff-row.hunk .diff-note, .pulls-scope .diff-row.meta .diff-note { color: var(--muted); background: color-mix(in srgb, var(--panel) 85%, var(--line)); padding: 2px 8px; }
+.pulls-scope .diff-line-button { background: none; border: 0; color: inherit; font: inherit; padding: 0 2px; cursor: pointer; min-height: 0; text-decoration: underline dotted; }
+.pulls-scope .diff-line-button:hover { color: var(--link); }
+.pulls-scope .diff-thread-row td { padding: 8px; background: var(--bg); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; }
+.pulls-scope .diff-comment-form { display: grid; gap: 8px; border-top: 1px solid var(--line); }
+.pulls-scope .diff-comment-form input[type="number"] { width: 7em; }
+
+/* Threads */
+.pulls-scope .thread { border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 10px; background: var(--panel); display: grid; gap: 8px; }
+.pulls-scope .thread + .thread { margin-top: 8px; }
+.pulls-scope .thread.resolved { border-style: dashed; }
+.pulls-scope .thread-head { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.pulls-scope .thread-comments { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
+.pulls-scope .thread-comments > li { min-width: 0; }
+.pulls-scope .comment-meta { margin: 0 0 2px; }
+.pulls-scope .thread-reply { display: grid; gap: 6px; }
+.pulls-scope .unplaced-threads h3, .pulls-scope .unplaced-threads h4 { margin: 4px 0 8px; font-size: 14px; }
+
+/* Release */
+.pulls-scope .release-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 12px 0; }
+.pulls-scope .release-facts dt { font-weight: 600; }
+.pulls-scope .release-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.pulls-scope .unreleased-list { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+
+/* Narrow screens: one column, and queue rows become labelled blocks, so nothing scrolls sideways. */
+@media (max-width: 900px) {
+  .pulls-scope .pull-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 700px) {
+  .pulls-scope .pulls-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .pulls-scope .pulls-table, .pulls-scope .pulls-table tbody, .pulls-scope .pulls-table tr, .pulls-scope .pulls-table td { display: block; width: 100%; }
+  .pulls-scope .pulls-table tr { border-bottom: 1px solid var(--line-strong); padding: 6px 0; }
+  .pulls-scope .pulls-table td { border-bottom: 0; padding: 4px 10px; }
+  .pulls-scope .pulls-table td::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); }
+  .pulls-scope .release-facts { grid-template-columns: minmax(0, 1fr); }
+  .pulls-scope .release-facts dd { margin-bottom: 8px; }
+  .pulls-scope .pulls-filters .field { max-width: none; }
+}
+
+@media (pointer: coarse), (max-width: 600px) {
+  .pulls-scope .radio { min-height: 44px; }
+  .pulls-scope .diff-line-button { min-height: 0; }
+}

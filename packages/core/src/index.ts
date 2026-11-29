@@ -1,2 +1,16 @@
 export * from "./types";
 export { ProjectGateway, toBoard, toItem, itemTitle } from "./gateway";
+export * from "./rest";
+export * from "./graphql";
+export * from "./budget";
+export * from "./gateways";
+export * from "./repos";
+export * from "./intake";
+export * from "./issues";
+export * from "./pulls";
+export * from "./gates";
+export * from "./changelog";
+export * from "./releases";
+export * from "./discussions";
+export * from "./planning";
+export * from "./access";

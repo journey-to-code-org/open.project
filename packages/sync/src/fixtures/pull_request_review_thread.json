@@ -1,0 +1,103 @@
+{
+  "_marker": "SYNTHETIC: hand-written from GitHub's documented webhook shape. Not recorded from a redelivery. Titles and bodies are placeholders that tests check never reach a sink.",
+  "_verify": true,
+  "event": "pull_request_review_thread",
+  "cases": [
+    {
+      "action": "resolved",
+      "payload": {
+        "installation": {
+          "id": 42,
+          "node_id": "I_INST_SYNTH1",
+          "account": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "organization": {
+          "login": "journey-to-code-org"
+        },
+        "repository": {
+          "node_id": "R_SYNTH1",
+          "full_name": "journey-to-code-org/potomac-test",
+          "private": false,
+          "owner": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "sender": {
+          "login": "synthetic-user",
+          "type": "User"
+        },
+        "action": "resolved",
+        "thread": {
+          "node_id": "PRRT_SYNTH1"
+        },
+        "pull_request": {
+          "node_id": "PR_SYNTH1",
+          "number": 12,
+          "title": "SECRET TITLE"
+        }
+      },
+      "expect": {
+        "subject": "pull_request_review_thread",
+        "kind": "pull_request_review_thread.resolved",
+        "action": "resolved",
+        "nodeId": "PRRT_SYNTH1",
+        "projectNodeId": null,
+        "contentNodeId": null,
+        "headSha": null,
+        "repositoryNodeId": "R_SYNTH1",
+        "installationId": 42,
+        "owner": "journey-to-code-org"
+      }
+    },
+    {
+      "action": "unresolved",
+      "payload": {
+        "installation": {
+          "id": 42,
+          "node_id": "I_INST_SYNTH1",
+          "account": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "organization": {
+          "login": "journey-to-code-org"
+        },
+        "repository": {
+          "node_id": "R_SYNTH1",
+          "full_name": "journey-to-code-org/potomac-test",
+          "private": false,
+          "owner": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "sender": {
+          "login": "synthetic-user",
+          "type": "User"
+        },
+        "action": "unresolved",
+        "thread": {
+          "node_id": "PRRT_SYNTH1"
+        },
+        "pull_request": {
+          "node_id": "PR_SYNTH1",
+          "number": 12,
+          "title": "SECRET TITLE"
+        }
+      },
+      "expect": {
+        "subject": "pull_request_review_thread",
+        "kind": "pull_request_review_thread.unresolved",
+        "action": "unresolved",
+        "nodeId": "PRRT_SYNTH1",
+        "projectNodeId": null,
+        "contentNodeId": null,
+        "headSha": null,
+        "repositoryNodeId": "R_SYNTH1",
+        "installationId": 42,
+        "owner": "journey-to-code-org"
+      }
+    }
+  ]
+}

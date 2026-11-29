@@ -1,0 +1,301 @@
+import { GraphQLRequestError, NotFoundError, parseIntakeTemplate, renderIntakeBody, type ActingGateways, type RepoInfo } from "@open-project/core";
+import { MemoryStore } from "@open-project/store";
+import { describe, expect, it, vi } from "vitest";
+import { buildApp } from "../../app";
+import { LiveFeed } from "../../live-feed";
+import { createFakeGitHubPort } from "../../testing/fake-github";
+
+const USER = 7;
+const BASE = "/api/repos/acme/widgets";
+
+// A form with a required input, a textarea, a dropdown, and a checkbox the client must tick.
+const FORM = `name: Request a change
+description: Ask for a change to the site
+title: "[Request] "
+labels: ["request", "missing-label"]
+projects: ["acme/3", "acme/9"]
+body:
+  - type: input
+    id: summary
+    attributes:
+      label: Summary
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Web
+        - API
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Checklist
+      options:
+        - label: I read the guide
+          required: true
+`;
+
+const BROKEN = "name: Broken Form\n";
+
+const ANSWERS = { summary: "The menu overlaps", details: "On narrow screens", area: "Web", terms: ["I read the guide"] };
+const SUBMIT = { title: "  Fix the menu  ", answers: ANSWERS };
+const ISSUE_URL = "https://github.com/acme/widgets/issues/41";
+
+function repoInfo(over: Partial<RepoInfo> = {}): RepoInfo {
+  return {
+    id: "R_1",
+    owner: "acme",
+    name: "widgets",
+    nameWithOwner: "acme/widgets",
+    visibility: "PRIVATE",
+    defaultBranch: "main",
+    archived: false,
+    viewerPermission: "WRITE",
+    hasDiscussionsEnabled: true,
+    hasIssuesEnabled: true,
+    ...over,
+  };
+}
+
+interface Setup {
+  repo?: Partial<RepoInfo>;
+  forms?: { slug: string; text: string }[];
+  labels?: { id: string; name: string }[];
+  /** Boards that resolve, keyed "owner#number". Any other reference does not resolve. */
+  boards?: Record<string, string>;
+}
+
+/** The acting gateways a route reads and writes through, as mocks. */
+function fakeGateways(setup: Setup = {}) {
+  return {
+    repos: {
+      getRepo: vi.fn(async () => repoInfo(setup.repo)),
+      findLabelId: vi.fn(async (_owner: string, _name: string, label: string) => setup.labels?.find((l) => l.name === label)?.id ?? null),
+      readIntakeTemplates: vi.fn(async () => setup.forms ?? []),
+    },
+    projects: {
+      findProjectId: vi.fn(async (owner: string, number: number) => {
+        const id = setup.boards?.[`${owner}#${number}`];
+        if (!id) throw new NotFoundError(`Project ${owner}#${number}`);
+        return id;
+      }),
+    },
+    issues: { create: vi.fn(async () => ({ id: "I_9", number: 41, url: ISSUE_URL })) },
+  };
+}
+
+async function start(gateways: ReturnType<typeof fakeGateways>) {
+  const store = new MemoryStore();
+  const forUser = vi.fn(async () => gateways as unknown as ActingGateways);
+  const app = await buildApp({
+    store,
+    github: createFakeGitHubPort({ forUser }),
+    processor: {} as never,
+    feed: new LiveFeed({ access: { viewerCanRead: async () => false, contentReadable: async () => false, projectReadable: async () => false } }),
+    sessionSecret: "x".repeat(32),
+    webhookSecret: "w",
+    webUrl: "http://web",
+    publicUrl: "http://api",
+  });
+  const sid = await store.createSession(USER, 60_000);
+  const cookie = `op_sid=${encodeURIComponent(app.signCookie(sid))}`;
+  return {
+    app,
+    forUser,
+    get: (url: string) => app.inject({ method: "GET", url, headers: { cookie } }),
+    post: (url: string, payload: unknown) =>
+      app.inject({ method: "POST", url, headers: { cookie, "content-type": "application/json" }, payload: JSON.stringify(payload) }),
+  };
+}
+
+describe("GET /api/repos/:owner/:repo/intake", () => {
+  it("lists a valid form with its fields, and reports an invalid one by slug and reason, never by its YAML", async () => {
+    const { get } = await start(fakeGateways({ forms: [{ slug: "request", text: FORM }, { slug: "broken", text: BROKEN }] }));
+    const res = await get(`${BASE}/intake`);
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as {
+      templates: { slug: string; name: string; titlePrefix: string; fields: { id: string }[] }[];
+      skipped: { slug: string; reason: string }[];
+    };
+    expect(body.templates.map((t) => t.slug)).toEqual(["request"]);
+    expect(body.templates[0]).toMatchObject({ name: "Request a change", titlePrefix: "[Request] " });
+    expect(Object.keys(body.templates[0] ?? {}).sort()).toEqual(["description", "fields", "name", "slug", "titlePrefix"]);
+    expect(body.templates[0]?.fields.map((f) => f.id)).toEqual(["summary", "details", "area", "terms"]);
+    expect(body.skipped.map((s) => s.slug)).toEqual(["broken"]);
+    expect(body.skipped[0]?.reason.length).toBeGreaterThan(0);
+    expect(res.body).not.toContain("Broken Form");
+  });
+
+  it("answers 404 when the repository is not readable", async () => {
+    const gateways = fakeGateways();
+    gateways.repos.getRepo.mockRejectedValueOnce(new NotFoundError("acme/widgets"));
+    const { get } = await start(gateways);
+    const res = await get(`${BASE}/intake`);
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("answers 401 without a session", async () => {
+    const { app } = await start(fakeGateways({ forms: [{ slug: "request", text: FORM }] }));
+    const res = await app.inject({ method: "GET", url: `${BASE}/intake` });
+    expect(res.statusCode).toBe(401);
+  });
+});
+
+describe("POST /api/repos/:owner/:repo/intake/:slug", () => {
+  const expectedBody = renderIntakeBody(parseIntakeTemplate("request", FORM), ANSWERS);
+
+  it("creates the issue as the signed-in person, with the title prefix, the rendered body, and the labels and boards that resolve", async () => {
+    const gateways = fakeGateways({
+      forms: [{ slug: "request", text: FORM }],
+      labels: [{ id: "LA_request", name: "request" }],
+      boards: { "acme#3": "PVT_3", "acme#9": "PVT_9" },
+    });
+    const { forUser, post } = await start(gateways);
+    const res = await post(`${BASE}/intake/request`, SUBMIT);
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toEqual({ number: 41, url: ISSUE_URL, skipped: { labels: ["missing-label"], projects: [] } });
+    // The client's own gateways create the issue, not an installation (ADR 0003).
+    expect(forUser).toHaveBeenCalledWith(USER);
+    expect(gateways.issues.create).toHaveBeenCalledWith("R_1", {
+      title: "[Request] Fix the menu",
+      body: expectedBody,
+      labelIds: ["LA_request"],
+      projectV2Ids: ["PVT_3", "PVT_9"],
+    });
+  });
+
+  it("reports a board that does not resolve and still creates the issue", async () => {
+    const gateways = fakeGateways({
+      forms: [{ slug: "request", text: FORM }],
+      labels: [{ id: "LA_request", name: "request" }, { id: "LA_missing", name: "missing-label" }],
+      boards: { "acme#3": "PVT_3" },
+    });
+    const { post } = await start(gateways);
+    const res = await post(`${BASE}/intake/request`, SUBMIT);
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ skipped: { labels: [], projects: ["acme/9"] } });
+    expect(gateways.issues.create).toHaveBeenCalledWith("R_1", expect.objectContaining({ projectV2Ids: ["PVT_3"] }));
+  });
+
+  it("leaves out the label and board lists when none resolve, and reports every reference as skipped", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+    const { post } = await start(gateways);
+    const res = await post(`${BASE}/intake/request`, SUBMIT);
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toEqual({
+      number: 41,
+      url: ISSUE_URL,
+      skipped: { labels: ["request", "missing-label"], projects: ["acme/3", "acme/9"] },
+    });
+    expect(gateways.issues.create).toHaveBeenCalledWith("R_1", { title: "[Request] Fix the menu", body: expectedBody });
+  });
+
+  it("answers 400 with errors keyed by field id, and creates nothing", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+    const { post } = await start(gateways);
+    const res = await post(`${BASE}/intake/request`, { title: "   ", answers: { details: "x", area: "Web", terms: ["I read the guide"] } });
+    expect(res.statusCode).toBe(400);
+    const body = res.json() as { error: string; errors: Record<string, string> };
+    expect(body.error).toBe("Check the highlighted fields.");
+    expect(Object.keys(body.errors).sort()).toEqual(["summary", "title"]);
+    expect(gateways.issues.create).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 for an unknown slug and for a form that does not parse, and creates nothing", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }, { slug: "broken", text: BROKEN }] });
+    const { post } = await start(gateways);
+    const unknown = await post(`${BASE}/intake/nope`, SUBMIT);
+    expect(unknown.statusCode).toBe(404);
+    expect(unknown.json()).toEqual({ error: "Unknown request form" });
+    const broken = await post(`${BASE}/intake/broken`, SUBMIT);
+    expect(broken.statusCode).toBe(404);
+    expect(broken.json()).toEqual({ error: "Unknown request form" });
+    expect(gateways.issues.create).not.toHaveBeenCalled();
+  });
+
+  it("answers 422 on a PUBLIC repository without visibilityConfirm and creates nothing; with it, creates", async () => {
+    const gateways = fakeGateways({ repo: { visibility: "PUBLIC" }, forms: [{ slug: "request", text: FORM }] });
+    const { post } = await start(gateways);
+    const refused = await post(`${BASE}/intake/request`, SUBMIT);
+    expect(refused.statusCode).toBe(422);
+    expect(refused.json()).toMatchObject({ gate: "visibility" });
+    expect(gateways.issues.create).not.toHaveBeenCalled();
+    const confirmed = await post(`${BASE}/intake/request`, { ...SUBMIT, visibilityConfirm: "PUBLIC" });
+    expect(confirmed.statusCode).toBe(201);
+    expect(gateways.issues.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers 409 when the repository has issues turned off, before reading the forms, and creates nothing", async () => {
+    const gateways = fakeGateways({ repo: { hasIssuesEnabled: false }, forms: [{ slug: "request", text: FORM }] });
+    const { post } = await start(gateways);
+    const res = await post(`${BASE}/intake/request`, SUBMIT);
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: "Issues are turned off on this repository" });
+    expect(gateways.repos.readIntakeTemplates).not.toHaveBeenCalled();
+    expect(gateways.issues.create).not.toHaveBeenCalled();
+  });
+
+  it("looks up each distinct label by its name, and each distinct board once, so no id is sent twice", async () => {
+    const duplicated = FORM.replace('labels: ["request", "missing-label"]', 'labels: ["request", "request"]').replace(
+      'projects: ["acme/3", "acme/9"]',
+      'projects: ["acme/3", "acme/3"]',
+    );
+    const gateways = fakeGateways({
+      forms: [{ slug: "request", text: duplicated }],
+      labels: [{ id: "LA_request", name: "request" }],
+      boards: { "acme#3": "PVT_3" },
+    });
+    const { post } = await start(gateways);
+    const res = await post(`${BASE}/intake/request`, SUBMIT);
+    expect(res.statusCode).toBe(201);
+    expect(gateways.repos.findLabelId).toHaveBeenCalledTimes(1);
+    expect(gateways.repos.findLabelId).toHaveBeenCalledWith("acme", "widgets", "request");
+    expect(gateways.projects.findProjectId).toHaveBeenCalledTimes(1);
+    expect(gateways.issues.create).toHaveBeenCalledWith("R_1", expect.objectContaining({ labelIds: ["LA_request"], projectV2Ids: ["PVT_3"] }));
+  });
+
+  it("skips a board the client cannot read, and fails the whole request on any other GitHub failure, creating nothing", async () => {
+    const unreadable = fakeGateways({ forms: [{ slug: "request", text: FORM }], boards: { "acme#9": "PVT_9" } });
+    unreadable.projects.findProjectId.mockRejectedValueOnce(new GraphQLRequestError("FORBIDDEN", "Resource not accessible", 200));
+    const { post } = await start(unreadable);
+    const skipped = await post(`${BASE}/intake/request`, SUBMIT);
+    expect(skipped.statusCode).toBe(201);
+    expect(skipped.json()).toMatchObject({ skipped: { projects: ["acme/3"] } });
+    expect(unreadable.issues.create).toHaveBeenCalledWith("R_1", expect.objectContaining({ projectV2Ids: ["PVT_9"] }));
+
+    const limited = fakeGateways({ forms: [{ slug: "request", text: FORM }], boards: { "acme#3": "PVT_3", "acme#9": "PVT_9" } });
+    limited.projects.findProjectId.mockRejectedValueOnce(new GraphQLRequestError("RATE_LIMITED", "API rate limit exceeded", 429));
+    const { post: postLimited } = await start(limited);
+    const failed = await postLimited(`${BASE}/intake/request`, SUBMIT);
+    expect(failed.statusCode).toBe(429);
+    expect(limited.issues.create).not.toHaveBeenCalled();
+  });
+
+  it("refuses a body with an unknown key, or a visibilityConfirm other than PUBLIC, from the schema", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+    const { post } = await start(gateways);
+    const unknownKey = await post(`${BASE}/intake/request`, { ...SUBMIT, extra: true });
+    expect(unknownKey.statusCode).toBe(400);
+    expect((unknownKey.json() as { error: string }).error).toMatch(/^body\b/);
+    const otherConfirm = await post(`${BASE}/intake/request`, { ...SUBMIT, visibilityConfirm: "YES" });
+    expect(otherConfirm.statusCode).toBe(400);
+    expect(gateways.issues.create).not.toHaveBeenCalled();
+  });
+
+  it("answers 401 without a session", async () => {
+    const { app } = await start(fakeGateways({ forms: [{ slug: "request", text: FORM }] }));
+    const res = await app.inject({
+      method: "POST",
+      url: `${BASE}/intake/request`,
+      headers: { "content-type": "application/json" },
+      payload: JSON.stringify(SUBMIT),
+    });
+    expect(res.statusCode).toBe(401);
+  });
+});

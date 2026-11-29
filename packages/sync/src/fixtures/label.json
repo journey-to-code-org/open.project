@@ -1,0 +1,227 @@
+{
+  "_marker": "SYNTHETIC: hand-written from GitHub's documented webhook shape. Not recorded from a redelivery. Titles and bodies are placeholders that tests check never reach a sink.",
+  "_verify": false,
+  "event": "label",
+  "cases": [
+    {
+      "action": "archived",
+      "payload": {
+        "installation": {
+          "id": 42,
+          "node_id": "I_INST_SYNTH1",
+          "account": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "organization": {
+          "login": "journey-to-code-org"
+        },
+        "repository": {
+          "node_id": "R_SYNTH1",
+          "full_name": "journey-to-code-org/potomac-test",
+          "private": false,
+          "owner": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "sender": {
+          "login": "synthetic-user",
+          "type": "User"
+        },
+        "action": "archived",
+        "label": {
+          "node_id": "LA_SYNTH1",
+          "name": "SECRET TITLE"
+        }
+      },
+      "expect": {
+        "subject": "label",
+        "kind": "label.archived",
+        "action": "archived",
+        "nodeId": "LA_SYNTH1",
+        "projectNodeId": null,
+        "contentNodeId": null,
+        "headSha": null,
+        "repositoryNodeId": "R_SYNTH1",
+        "installationId": 42,
+        "owner": "journey-to-code-org"
+      }
+    },
+    {
+      "action": "created",
+      "payload": {
+        "installation": {
+          "id": 42,
+          "node_id": "I_INST_SYNTH1",
+          "account": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "organization": {
+          "login": "journey-to-code-org"
+        },
+        "repository": {
+          "node_id": "R_SYNTH1",
+          "full_name": "journey-to-code-org/potomac-test",
+          "private": false,
+          "owner": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "sender": {
+          "login": "synthetic-user",
+          "type": "User"
+        },
+        "action": "created",
+        "label": {
+          "node_id": "LA_SYNTH1",
+          "name": "SECRET TITLE"
+        }
+      },
+      "expect": {
+        "subject": "label",
+        "kind": "label.created",
+        "action": "created",
+        "nodeId": "LA_SYNTH1",
+        "projectNodeId": null,
+        "contentNodeId": null,
+        "headSha": null,
+        "repositoryNodeId": "R_SYNTH1",
+        "installationId": 42,
+        "owner": "journey-to-code-org"
+      }
+    },
+    {
+      "action": "deleted",
+      "payload": {
+        "installation": {
+          "id": 42,
+          "node_id": "I_INST_SYNTH1",
+          "account": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "organization": {
+          "login": "journey-to-code-org"
+        },
+        "repository": {
+          "node_id": "R_SYNTH1",
+          "full_name": "journey-to-code-org/potomac-test",
+          "private": false,
+          "owner": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "sender": {
+          "login": "synthetic-user",
+          "type": "User"
+        },
+        "action": "deleted",
+        "label": {
+          "node_id": "LA_SYNTH1",
+          "name": "SECRET TITLE"
+        }
+      },
+      "expect": {
+        "subject": "label",
+        "kind": "label.deleted",
+        "action": "deleted",
+        "nodeId": "LA_SYNTH1",
+        "projectNodeId": null,
+        "contentNodeId": null,
+        "headSha": null,
+        "repositoryNodeId": "R_SYNTH1",
+        "installationId": 42,
+        "owner": "journey-to-code-org"
+      }
+    },
+    {
+      "action": "edited",
+      "payload": {
+        "installation": {
+          "id": 42,
+          "node_id": "I_INST_SYNTH1",
+          "account": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "organization": {
+          "login": "journey-to-code-org"
+        },
+        "repository": {
+          "node_id": "R_SYNTH1",
+          "full_name": "journey-to-code-org/potomac-test",
+          "private": false,
+          "owner": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "sender": {
+          "login": "synthetic-user",
+          "type": "User"
+        },
+        "action": "edited",
+        "label": {
+          "node_id": "LA_SYNTH1",
+          "name": "SECRET TITLE"
+        }
+      },
+      "expect": {
+        "subject": "label",
+        "kind": "label.edited",
+        "action": "edited",
+        "nodeId": "LA_SYNTH1",
+        "projectNodeId": null,
+        "contentNodeId": null,
+        "headSha": null,
+        "repositoryNodeId": "R_SYNTH1",
+        "installationId": 42,
+        "owner": "journey-to-code-org"
+      }
+    },
+    {
+      "action": "unarchived",
+      "payload": {
+        "installation": {
+          "id": 42,
+          "node_id": "I_INST_SYNTH1",
+          "account": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "organization": {
+          "login": "journey-to-code-org"
+        },
+        "repository": {
+          "node_id": "R_SYNTH1",
+          "full_name": "journey-to-code-org/potomac-test",
+          "private": false,
+          "owner": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "sender": {
+          "login": "synthetic-user",
+          "type": "User"
+        },
+        "action": "unarchived",
+        "label": {
+          "node_id": "LA_SYNTH1",
+          "name": "SECRET TITLE"
+        }
+      },
+      "expect": {
+        "subject": "label",
+        "kind": "label.unarchived",
+        "action": "unarchived",
+        "nodeId": "LA_SYNTH1",
+        "projectNodeId": null,
+        "contentNodeId": null,
+        "headSha": null,
+        "repositoryNodeId": "R_SYNTH1",
+        "installationId": 42,
+        "owner": "journey-to-code-org"
+      }
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "_marker": "SYNTHETIC: hand-written from GitHub's documented webhook shape. Not recorded from a redelivery. Titles and bodies are placeholders that tests check never reach a sink.",
+  "_verify": true,
+  "event": "status",
+  "cases": [
+    {
+      "action": null,
+      "payload": {
+        "installation": {
+          "id": 42,
+          "node_id": "I_INST_SYNTH1",
+          "account": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "organization": {
+          "login": "journey-to-code-org"
+        },
+        "repository": {
+          "node_id": "R_SYNTH1",
+          "full_name": "journey-to-code-org/potomac-test",
+          "private": false,
+          "owner": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "sender": {
+          "login": "synthetic-user",
+          "type": "User"
+        },
+        "id": 555,
+        "sha": "ghi789",
+        "state": "success",
+        "context": "SECRET TITLE",
+        "target_url": "https://ci.example.test/1"
+      },
+      "expect": {
+        "subject": "commit_status",
+        "kind": "commit_status.updated",
+        "action": "updated",
+        "nodeId": null,
+        "projectNodeId": null,
+        "contentNodeId": null,
+        "headSha": "ghi789",
+        "repositoryNodeId": "R_SYNTH1",
+        "installationId": 42,
+        "owner": "journey-to-code-org"
+      }
+    }
+  ]
+}

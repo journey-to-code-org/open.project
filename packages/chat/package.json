@@ -1,0 +1,14 @@
+{
+  "name": "@open-project/chat",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@open-project/core": "*",
+    "@open-project/store": "*",
+    "@open-project/sync": "*"
+  }
+}

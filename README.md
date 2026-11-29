@@ -20,6 +20,8 @@ whichever one makes sense: everything lands in GitHub, and every interface stays
 | Change status | ✅ | — | ✅ |
 | Promote draft → issue | ✅ | `/promote` (autocomplete) | ✅ |
 | Live updates | SSE, board refreshes | channel notifications | webhooks |
+| Trackers (Jira, Linear, bridge) | Linked-tickets panel, tracker accounts list | — | Created items (drafts, issues, discussions) |
+| Request forms (GitHub issue forms) | Requests tab: fill in a form | — | Issue created as the client |
 
 Change a card on github.com and the web board refreshes and the Discord channel is notified.
 Add a draft in Discord and it appears on github.com and on the web board.
@@ -30,6 +32,8 @@ Add a draft in Discord and it appears on github.com and on the web board.
  web app ─┐                         ┌─▶ live feed (SSE invalidations) ─▶ web app
  Discord ─┼─▶ act as the user ─▶ GitHub ─▶ webhooks ─▶ EventProcessor ─┤
  github.com ─────────────────────────┘                          └─▶ Discord notifier ─▶ channels
+ Jira, Linear, bridge ─▶ tracker intake ─▶ act as the ticket's creator ─▶ GitHub item
+ GitHub changes ─▶ tracker sink ─▶ the linked ticket's status
 ```
 
 - **GitHub owns the data** ([ADR 0001](docs/adr/0001-github-is-the-source-of-truth.md)). Our Postgres holds only identities and mappings.
@@ -66,14 +70,33 @@ npm test
 
 ## Roadmap
 
-1. **Projects** *(in progress)*: drafts, status, promote ✅ · assignees, labels, milestones, iterations, custom fields
-2. **Discussions**: browse, participate, polls (vote from web/Discord), convert discussion → issue with linked history
-3. **Pull requests**: dashboard, review workspace, inline comments, approve/request changes, checks, merge
-4. **Discord, fully**: message context menus ("start a discussion from this"), poll buttons, PR quick actions, standups/reports
-5. **More**: epics via sub-issues, sprint planning, analytics, a Slack/Teams adapter, explicit automation workflows
+Status labels: **built** (in the code, with tests), **built, live-verify later** (in the code, but the
+GitHub or Discord side is not yet checked on a real project; see [docs/operations.md](docs/operations.md)),
+and **not built**. Decision numbers (D1, D23, ...) refer to section 9 of [docs/design/roadmap-completion.md](docs/design/roadmap-completion.md).
 
-Engineering follow-ups: background job queue for sinks, periodic reconciliation for missed
-webhooks, delivery-ledger pruning, rate-limit budgeting per installation.
+1. **Projects**: built, live-verify later. Drafts, status, promote, custom fields, clearing values, assignees for any org member, labels, milestones, iterations, sub-issues, sprint planning and analytics, reordering, adding an existing issue or PR, grouping and filtering, archive and delete, rename and close. Deferred: labels and milestones on pull requests (D46), iteration configuration updates (D47), custom-field option editing (D21).
+2. **Discussions**: built, live-verify later, on a test repository only (potomac-hq keeps Discussions off, D23). Browse, participate, polls, convert discussion → issue with linked history.
+3. **Pull requests**: built, live-verify later. PR queue, review workspace, inline comments, approve or request changes, checks, merge. Merges are tested only on a throwaway repository.
+4. **Discord, fully**: built, live-verify later, in a test guild. Message context menus, poll buttons, PR quick actions, standups and reports. Release notices to Discord are deferred (D45).
+5. **More**: built, live-verify later. Epics via sub-issues, sprint planning, analytics, Slack and Teams outbound notifications, explicit automation workflows ([ADR 0011](docs/adr/0011-workflows.md)). Inbound Slack or Teams commands are not built (D18).
+6. **Trackers: Jira, Linear and any tool through a webhook bridge**: built, live-verify later. A ticket that matches a route becomes a GitHub draft, issue or discussion, created as the GitHub person linked to the ticket's creator, and the ticket stays linked to that item. GitHub changes move the linked ticket's status on every route. A status change in the ticket reaches the board's Status field only on a route with `syncStatus`. When a linked issue or discussion is closed, answered or reopened, the ticket gets one short comment with the item's kind, number and link only; drafts get none. Not synced: comments, labels, assignees, priorities, due dates, title edits after creation, and deletions. See [docs/tracker-setup.md](docs/tracker-setup.md) and [ADR 0012](docs/adr/0012-trackers-are-adapters.md).
+7. **Request forms**: built, live-verify later. Clients fill in a repository's GitHub issue forms from the Requests tab, and each submission becomes a GitHub issue created as the client. See [docs/intake-forms.md](docs/intake-forms.md).
+
+potomac-hq release flow: built, live-verify later. The PR queue for `staging`, CI status, merge gates, release view, changelog PRs, release PRs and deploy status are built. Nothing has been run against potomac-hq yet: reads are checked first, after the App is installed there. Changelog and release PRs run only after owner approval. Merges are never tested on potomac-hq.
+
+Engineering:
+
+- Background job queue for sinks (transactional outbox): built ([ADR 0005](docs/adr/0005-outbox-at-least-once.md)).
+- Reconciliation for missed webhooks: built, live-verify later. Deliveries GitHub never recorded as failed are not recovered (D33).
+- Delivery-ledger pruning: built.
+- Rate-limit budgeting per installation: built, live-verify later. Single replica only (D11).
+
+Not built:
+
+- Linking HQ's internal tasks to GitHub: needs an owner decision (D1).
+- Calendar feed (an ICS subscription of milestone and iteration dates): not built. Its contents need the owner's decision.
+- Release preparation (`npm version`): not owned by the app; stays a local step (D35).
+- A browser pass for keyboard order, colour contrast at 360 px and screen-reader output: the DOM and axe checks run in `npm test`, but jsdom has no layout, so these stay manual (D44, LV11).
 
 ## License
 

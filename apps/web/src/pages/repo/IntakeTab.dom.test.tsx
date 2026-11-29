@@ -1,0 +1,214 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../api/client";
+import { IntakeCheckError, listIntake, submitIntake, type IntakeField, type IntakeList, type IntakeTemplateView } from "../../api/intake";
+import type { RepoWithPolicy } from "../../api/repos";
+import { expectNoAxeViolations } from "../../test-dom";
+import { IntakeTab } from "./IntakeTab";
+
+// The list and the submit come from the intake api module, which is replaced with stubs so no request is sent.
+// The real module is kept for its error class.
+vi.mock("../../api/intake", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../api/intake")>()),
+  listIntake: vi.fn(),
+  submitIntake: vi.fn(),
+}));
+
+function opt(label: string, required = false) {
+  return { label, required };
+}
+
+function field(id: string, type: IntakeField["type"], over: Partial<IntakeField> = {}): IntakeField {
+  return { id, type, label: id, description: "", placeholder: "", value: "", required: false, options: [], multiple: false, ...over };
+}
+
+const BUG: IntakeTemplateView = {
+  slug: "bug",
+  name: "Bug report",
+  description: "Something is broken.",
+  titlePrefix: "[Bug] ",
+  fields: [
+    field("intro", "markdown", { label: "", value: "Tell us what happened." }),
+    field("summary", "input", { label: "Summary", description: "Short and specific.", required: true }),
+    field("details", "textarea", { label: "Details", value: "Steps:" }),
+    field("area", "dropdown", { label: "Area", required: true, options: [opt("Web"), opt("API")] }),
+    field("checks", "checkboxes", { label: "Checks", options: [opt("I searched", true), opt("Logs attached")] }),
+  ],
+};
+
+const FEATURE: IntakeTemplateView = {
+  slug: "feature",
+  name: "Feature request",
+  description: "",
+  titlePrefix: "",
+  fields: [field("idea", "textarea", { label: "Idea", required: true })],
+};
+
+const LIST: IntakeList = {
+  templates: [BUG, FEATURE],
+  skipped: [{ slug: "broken", reason: "The form has no body." }],
+};
+
+const PRIVATE_REPO: RepoWithPolicy = {
+  id: "R_1",
+  owner: "acme",
+  name: "app",
+  nameWithOwner: "acme/app",
+  visibility: "PRIVATE",
+  defaultBranch: "main",
+  archived: false,
+  viewerPermission: "WRITE",
+  hasDiscussionsEnabled: false,
+  hasIssuesEnabled: true,
+  denyWrites: [],
+  releaseConfigured: false,
+};
+const PUBLIC_REPO: RepoWithPolicy = { ...PRIVATE_REPO, visibility: "PUBLIC" };
+
+const CREATED = { number: 42, url: "https://github.com/acme/app/issues/42", skipped: { labels: [], projects: [] } };
+
+beforeEach(() => {
+  vi.mocked(listIntake).mockResolvedValue(LIST);
+});
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+async function openBugForm() {
+  fireEvent.click(await screen.findByRole("button", { name: /^Start\s*Bug report$/ }));
+}
+
+/** Fills the title and every required field with valid answers. */
+function fillValid() {
+  fireEvent.change(screen.getByLabelText("Title (required)"), { target: { value: "Crash on save" } });
+  fireEvent.change(screen.getByLabelText("Summary (required)"), { target: { value: "Save fails" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Area (required)" }), { target: { value: "Web" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "I searched (required)" }));
+}
+
+function submitForm() {
+  fireEvent.click(screen.getByRole("button", { name: /^Create (public )?request$/ }));
+}
+
+describe("IntakeTab", () => {
+  it("lists each request form with a Start button, notes the skipped ones, and has no axe violations", async () => {
+    const { container } = render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await screen.findByRole("button", { name: /^Start\s*Bug report$/ });
+    screen.getByRole("button", { name: /^Start\s*Feature request$/ });
+    screen.getByText("Some request forms could not be used:");
+    screen.getByText(/The form has no body\./);
+    expect(listIntake).toHaveBeenCalledWith("acme", "app");
+    await expectNoAxeViolations(container);
+  });
+
+  it("Start shows the form with each label bound to its control, and has no axe violations", async () => {
+    const { container } = render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    screen.getByRole("heading", { name: "Bug report" });
+    screen.getByText("Fields marked (required) must be filled in.");
+    screen.getByText("Tell us what happened.");
+    expect(screen.getByLabelText("Summary (required)").tagName).toBe("INPUT");
+    expect(screen.getByLabelText("Details").tagName).toBe("TEXTAREA");
+    screen.getByRole("combobox", { name: "Area (required)" });
+    screen.getByRole("group", { name: "Checks" });
+    screen.getByRole("checkbox", { name: "I searched (required)" });
+    screen.getByRole("checkbox", { name: "Logs attached" });
+    const hintId = screen.getByLabelText("Summary (required)").getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(hintId)?.textContent).toBe("Short and specific.");
+    await expectNoAxeViolations(container);
+  });
+
+  it("blocks a submit with a blank required field, and sends nothing", async () => {
+    render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    fireEvent.change(screen.getByLabelText("Title (required)"), { target: { value: "Crash" } });
+    submitForm();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Check the highlighted fields.");
+    expect(within(alert).getAllByText("This field is required.")).toHaveLength(2);
+    expect(submitIntake).not.toHaveBeenCalled();
+  });
+
+  it("a 400 lists each error, shows it under its field, and moves focus to the summary", async () => {
+    vi.mocked(submitIntake).mockRejectedValue(new IntakeCheckError("Check the highlighted fields.", { summary: "Use a shorter summary." }));
+    render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    fillValid();
+    submitForm();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Check the highlighted fields.");
+    within(alert).getByText("Use a shorter summary.");
+    const describedBy = (screen.getByLabelText("Summary (required)").getAttribute("aria-describedby") ?? "").split(" ");
+    expect(describedBy.some((id) => document.getElementById(id)?.textContent === "Use a shorter summary.")).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(alert));
+    expect(submitIntake).toHaveBeenCalledWith("acme", "app", "bug", expect.objectContaining({ title: "Crash on save" }));
+  });
+
+  it("a 201 shows the status line with the issue link, and Submit another clears the answers", async () => {
+    vi.mocked(submitIntake).mockResolvedValue({ ...CREATED, skipped: { labels: ["triage"], projects: [] } });
+    render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    fillValid();
+    submitForm();
+    await screen.findByText("Request created");
+    const status = screen.getByRole("status");
+    await waitFor(() => expect(document.activeElement).toBe(status));
+    const link = screen.getByRole("link", { name: /View issue #42/ });
+    expect(link.getAttribute("href")).toBe("https://github.com/acme/app/issues/42");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    screen.getByText(/so they were not added: triage\./);
+    fireEvent.click(screen.getByRole("button", { name: "Submit another" }));
+    expect((screen.getByLabelText("Title (required)") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("Summary (required)") as HTMLInputElement).value).toBe("");
+  });
+
+  it("a 422 that is not a visibility gate shows its message, and offers no confirmation", async () => {
+    const message = "Title is too long (maximum is 256 characters)";
+    vi.mocked(submitIntake).mockRejectedValueOnce(new ApiError(422, message, { error: message }));
+    render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    fillValid();
+    submitForm();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(message);
+    expect(screen.queryByRole("button", { name: "Confirm and create public request" })).toBeNull();
+  });
+
+  it("a 422 shows the visibility warning, and its confirm submits again with visibilityConfirm PUBLIC", async () => {
+    vi.mocked(submitIntake)
+      .mockRejectedValueOnce(new ApiError(422, "This repository is public.", { error: "This repository is public.", gate: "visibility" }))
+      .mockResolvedValueOnce(CREATED);
+    render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    fillValid();
+    submitForm();
+    const warning = await screen.findByRole("note");
+    expect(warning.textContent).toContain("acme/app is public.");
+    fireEvent.click(screen.getByRole("button", { name: "Confirm and create public request" }));
+    await screen.findByText("Request created");
+    expect(vi.mocked(submitIntake).mock.calls[0]?.[3]).not.toHaveProperty("visibilityConfirm");
+    expect(vi.mocked(submitIntake).mock.calls[1]?.[3]).toHaveProperty("visibilityConfirm", "PUBLIC");
+  });
+
+  it("on a public repository the warning shows before the submit, and the submit sends visibilityConfirm PUBLIC", async () => {
+    vi.mocked(submitIntake).mockResolvedValue(CREATED);
+    render(<IntakeTab owner="acme" repo="app" info={PUBLIC_REPO} />);
+    await openBugForm();
+    expect(screen.getByRole("note").textContent).toContain("acme/app is public.");
+    fillValid();
+    fireEvent.click(screen.getByRole("button", { name: "Create public request" }));
+    await screen.findByText("Request created");
+    expect(vi.mocked(submitIntake).mock.calls[0]?.[3]).toHaveProperty("visibilityConfirm", "PUBLIC");
+  });
+
+  it("Back returns to the list of request forms", async () => {
+    render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await screen.findByRole("button", { name: /^Start\s*Bug report$/ });
+    screen.getByRole("button", { name: /^Start\s*Feature request$/ });
+  });
+});

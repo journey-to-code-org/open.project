@@ -1,0 +1,56 @@
+/* Discussions tab and discussion page (WP-WEB-DISCUSSIONS). Colours come from the shell tokens in styles.css. */
+
+.discussions-tab { display: grid; gap: 12px; min-width: 0; }
+.discussions-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.discussions-head h2 { margin: 0; }
+
+.discussion-filters { display: flex; flex-wrap: wrap; gap: 12px; }
+.discussion-filters .field { flex: 1 1 160px; min-width: 0; max-width: 260px; }
+
+.discussion-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.discussion-row { display: grid; gap: 6px; }
+.discussion-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 12px; }
+.pill.answered { color: var(--accent); border-color: var(--accent); }
+
+.discussion-page { display: grid; gap: 12px; min-width: 0; }
+.discussion-page h1 { margin-bottom: 0; }
+.discussion-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+.discussion-comments { min-width: 0; }
+.discussion-comments h2 { margin: 8px 0; }
+/*
+ * Comment rules sit under .discussion-page, so they do not reach the issue page (which has its own .comment rules).
+ * The values are the ones this page shows today: repo.css loads after this file, so where both set a value, repo.css
+ * wins (the comment padding and the list margin and gap), and the comment-head margin is repo.css's too.
+ */
+.discussion-page .comment-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
+.reply-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.reply-list { margin-top: 10px; padding-left: 16px; border-left: 2px solid var(--line); min-width: 0; }
+.discussion-page .comment { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: grid; gap: 6px; min-width: 0; }
+.discussion-page .comment.answer { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.discussion-page .comment.reply { background: var(--bg); }
+.discussion-page .comment-head { margin: 0 0 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); }
+.discussion-page .comment-head b { color: var(--text); }
+.comment-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.comment-form { display: grid; gap: 8px; margin-top: 12px; max-width: 720px; }
+
+.discussion-form { display: grid; gap: 12px; }
+.choice-list { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 0; display: grid; gap: 6px; min-width: 0; }
+.choice { display: flex; align-items: center; gap: 8px; min-height: 32px; overflow-wrap: anywhere; }
+
+.poll { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 8px; max-width: 720px; }
+.poll-options { border: 0; margin: 0; padding: 0; display: grid; gap: 10px; min-width: 0; }
+.poll-question { font-weight: 600; padding: 0; margin-bottom: 6px; }
+.poll-option { display: grid; gap: 4px; }
+.poll-label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.poll-text { flex: 1 1 auto; min-width: 0; }
+.poll-count { font-variant-numeric: tabular-nums; }
+.poll-bar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.poll-bar span { display: block; height: 100%; background: var(--line-strong); }
+.poll-bar.leading span { background: var(--accent); }
+.poll-option.mine .poll-text { font-weight: 600; }
+
+@media (max-width: 600px) {
+  .discussion-filters .field { max-width: none; }
+  .choice { min-height: 44px; }
+}

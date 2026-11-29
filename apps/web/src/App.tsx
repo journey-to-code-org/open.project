@@ -1,120 +1,426 @@
-import type { ProjectSummary } from "@open-project/core";
-import { useEffect, useState } from "react";
-import { api } from "./api";
-import { Board } from "./Board";
+import { Component, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from "react";
+import * as api from "./api";
+import { ApiError, REAUTH_EVENT } from "./api/client";
+import { ConfirmTrackerLink } from "./components/ConfirmTrackerLink";
+import { Layout } from "./components/Layout";
+import { keepHeadingFocus } from "./focus";
+import { useLiveInvalidation, type LiveScope, type LiveStatus } from "./live";
+import { formatRoute, parseRoute, type Route } from "./router";
+import { Home } from "./pages/Home";
+import { ProjectPage } from "./pages/project/ProjectPage";
+import { RepoPage } from "./pages/repo/RepoPage";
+import { IssuePage } from "./pages/repo/IssuePage";
+import { PullPage } from "./pages/pulls/PullPage";
+import { DiscussionPage } from "./pages/discussions/DiscussionPage";
 
-type Route = { owner: string | null; projectId: string | null };
-
-function readRoute(): Route {
-  // #/<owner>/<projectNodeId>
-  const [owner, projectId] = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
-  return { owner: owner || null, projectId: projectId || null };
-}
-
-function go(route: Route) {
-  location.hash = route.owner ? `/${encodeURIComponent(route.owner)}${route.projectId ? `/${encodeURIComponent(route.projectId)}` : ""}` : "";
-}
+type Me = { githubId: number; login: string | null };
 
 export function App() {
-  const [me, setMe] = useState<{ login: string | null } | null | "anon">(null);
-  const [route, setRoute] = useState<Route>(readRoute);
-  const banner = new URLSearchParams(location.search).get("linked");
+  const [me, setMe] = useState<Me | "anon" | null>(null);
+  const [route, setRoute] = useState<Route>(() => parseRoute(location.hash));
+  const [reauth, setReauth] = useState(false);
+  // The one-time query values are read once, when the app starts. The address bar is cleaned below.
+  const [{ banner, signInError }] = useState(() => startupParams(location.search));
+  const mainRef = useRef<HTMLElement>(null);
+  const lastKey = useRef<string | null>(null);
+  const key = formatRoute(route);
+
+  useEffect(() => {
+    clearStartupParams();
+  }, []);
 
   useEffect(() => {
     api.me().then(setMe, () => setMe("anon"));
-    const onHash = () => setRoute(readRoute());
+    const onHash = () => setRoute(parseRoute(location.hash));
+    const onReauth = () => setReauth(true);
     addEventListener("hashchange", onHash);
-    return () => removeEventListener("hashchange", onHash);
+    addEventListener(REAUTH_EVENT, onReauth);
+    return () => {
+      removeEventListener("hashchange", onHash);
+      removeEventListener(REAUTH_EVENT, onReauth);
+    };
   }, []);
 
+  // Focus moves to the page heading on every route change. The first render keeps focus where it is.
+  useEffect(() => {
+    if (lastKey.current === null) {
+      lastKey.current = key;
+      return;
+    }
+    if (lastKey.current === key) return;
+    lastKey.current = key;
+    const main = mainRef.current;
+    if (!main) return;
+    // Pages replace their loading heading once data arrives; focus follows to the new heading.
+    return keepHeadingFocus(main);
+  }, [key]);
+
+  useEffect(() => {
+    document.title = titleFor(route);
+  }, [key]);
+
   if (me === null) return <main className="center">Loading…</main>;
-  if (me === "anon") {
-    return (
-      <main className="center hero">
-        <h1>open.project</h1>
-        <p>Manage GitHub Projects, discussions and pull requests from here, GitHub, or Discord, all on the same GitHub data.</p>
-        <a className="button primary" href="/auth/github/login">
-          Sign in with GitHub
-        </a>
-      </main>
-    );
-  }
+  if (me === "anon") return <SignIn error={signInError} />;
 
   return (
-    <div className="shell">
-      <header>
-        <a href="#" className="brand">
-          open.project
-        </a>
-        {route.owner && <span className="crumb">/ {route.owner}</span>}
-        <span className="spacer" />
-        <span className="muted">@{me.login}</span>
-        <button
-          className="link"
-          onClick={async () => {
-            await api.logout();
-            location.href = "/";
-          }}
-        >
-          Sign out
-        </button>
-      </header>
-      {banner === "discord" && <div className="banner ok">Discord account linked. Head back to Discord and you're set.</div>}
+    <Layout route={route} login={me.login} onSignOut={signOut} mainRef={mainRef}>
+      {reauth && (
+        <div className="banner warn" role="alert">
+          Your GitHub sign-in has expired. <a href="/auth/github/login">Sign in again</a> to keep working.
+        </div>
+      )}
+      {banner === "confirm" && <ConfirmDiscordLink login={me.login} />}
       {banner === "expired" && <div className="banner warn">That Discord link expired. Run /link again.</div>}
-      {route.owner && route.projectId ? (
-        <Board projectId={route.projectId} />
-      ) : (
-        <ProjectPicker owner={route.owner} onPick={(owner, projectId) => go({ owner, projectId })} />
+      {banner === "confirm-tracker" && <ConfirmTrackerLink login={me.login} />}
+      {banner === "tracker-expired" && <div className="banner warn">That tracker link expired. Create the ticket again to get a new one.</div>}
+      <ErrorBoundary key={key}>
+        <Page route={route} />
+      </ErrorBoundary>
+    </Layout>
+  );
+}
+
+/**
+ * Sign-in from a Discord /link URL never links by itself: the person sees which Discord account asked and
+ * confirms here. A link URL someone else forwarded is refused by pressing Cancel or by ignoring it.
+ */
+type DiscordPhase = { discordUserId: string } | "loading" | "done" | "cancelled" | "expired" | "unavailable";
+
+/** A failed pending check: 404 means no link is waiting any more; any other failure means the check could not run. */
+export function discordPendingFailure(err: unknown): "expired" | "unavailable" {
+  return err instanceof ApiError && err.status === 404 ? "expired" : "unavailable";
+}
+
+/** A failed confirm: 410 means the link is gone. Any other failure is shown under the buttons, where the person can try again. */
+export function discordConfirmFailure(err: unknown): { expired: true } | { message: string } {
+  return err instanceof ApiError && err.status === 410 ? { expired: true } : { message: "The account could not be linked. Try again." };
+}
+
+function ConfirmDiscordLink({ login }: { login: string | null }) {
+  const [phase, setPhase] = useState<DiscordPhase>("loading");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api.pendingDiscordLink().then(setPhase, (err: unknown) => setPhase(discordPendingFailure(err)));
+  }, []);
+
+  const confirm = async (): Promise<void> => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.confirmDiscordLink();
+      setPhase("done");
+    } catch (err) {
+      const failure = discordConfirmFailure(err);
+      if ("expired" in failure) setPhase("expired");
+      else setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancel = () => {
+    if (busy) return;
+    setBusy(true);
+    // A cancel that fails still leaves nothing linked, so the outcome is the same.
+    api
+      .cancelDiscordLink()
+      .catch(() => undefined)
+      .then(() => setPhase("cancelled"))
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <DiscordLinkNotice phase={phase} login={login} busy={busy} error={error} onConfirm={() => void confirm()} onCancel={cancel} />
+  );
+}
+
+/**
+ * The Discord banner for each phase. While a confirm or cancel request runs, both buttons are disabled. A confirm that
+ * fails shows its error under the buttons, and focus moves to it. A finished phase is announced politely and takes focus.
+ */
+export function DiscordLinkNotice({
+  phase,
+  login,
+  busy,
+  error,
+  onConfirm,
+  onCancel,
+}: {
+  phase: DiscordPhase;
+  login: string | null;
+  busy: boolean;
+  error: string | null;
+  onConfirm(): void;
+  onCancel(): void;
+}) {
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
+
+  if (phase === "loading") return null;
+  if (phase === "done") return <DiscordOutcome tone="ok">Discord account linked. Head back to Discord and you're set.</DiscordOutcome>;
+  if (phase === "cancelled") return <DiscordOutcome tone="warn">Nothing was linked.</DiscordOutcome>;
+  if (phase === "expired") return <DiscordOutcome tone="warn">That Discord link expired. Run /link again.</DiscordOutcome>;
+  if (phase === "unavailable") return <DiscordOutcome tone="warn">Could not check the link. Reload to try again.</DiscordOutcome>;
+  return (
+    <div className="banner warn" role="alert">
+      Discord user <code>{phase.discordUserId}</code> asked to act as your GitHub account{login ? ` (${login})` : ""}. Link it only if
+      you ran /link yourself.{" "}
+      <button type="button" disabled={busy} onClick={onConfirm}>
+        Link my Discord account
+      </button>{" "}
+      <button type="button" disabled={busy} onClick={onCancel}>
+        Cancel
+      </button>
+      {error && (
+        <p ref={errorRef} tabIndex={-1} className="error">
+          {error}
+        </p>
       )}
     </div>
   );
 }
 
-function ProjectPicker({ owner, onPick }: { owner: string | null; onPick: (owner: string, projectId: string | null) => void }) {
-  const [input, setInput] = useState(owner ?? "");
-  const [state, setState] = useState<{ projects: ProjectSummary[]; installed: boolean } | null>(null);
+/** A finished Discord outcome: announced politely, and focused when it appears so the focus does not fall to the body. */
+function DiscordOutcome({ tone, children }: { tone: "ok" | "warn"; children: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, [children]);
+  return (
+    <div ref={ref} tabIndex={-1} role="status" aria-live="polite" className={`banner ${tone}`}>
+      {children}
+    </div>
+  );
+}
+
+async function signOut() {
+  try {
+    await api.logout();
+  } finally {
+    location.href = "/";
+  }
+}
+
+function titleFor(route: Route): string {
+  switch (route.name) {
+    case "home":
+      return "open.project";
+    case "owner":
+      return `${route.owner} · open.project`;
+    case "project":
+      return `${route.owner} project #${route.number} · open.project`;
+    case "repo":
+      return `${route.owner}/${route.repo} · open.project`;
+    case "issue":
+      return `${route.owner}/${route.repo} issue #${route.number} · open.project`;
+    case "pull":
+      return `${route.owner}/${route.repo} pull request #${route.number} · open.project`;
+    case "discussion":
+      return `${route.owner}/${route.repo} discussion #${route.number} · open.project`;
+    default:
+      return "open.project";
+  }
+}
+
+/** The one-time values the server adds to the address after a sign-in or a link. Pure: it changes nothing. */
+export function startupParams(search: string): { banner: string | null; signInError: string | null } {
+  const params = new URLSearchParams(search);
+  return { banner: params.get("linked"), signInError: params.get("error") };
+}
+
+/** Removes the one-time values from the address bar, keeping the hash route and any other query values. */
+function clearStartupParams(): void {
+  const url = new URL(location.href);
+  if (!url.searchParams.has("linked") && !url.searchParams.has("error")) return;
+  url.searchParams.delete("linked");
+  url.searchParams.delete("error");
+  history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+}
+
+/** The known GitHub sign-in errors, each with its own sentence. */
+const SIGN_IN_ERRORS = new Map<string, string>([["access_denied", "You declined the GitHub sign-in."]]);
+
+/** The sentence for a sign-in that did not finish. The raw value from the address is never shown. */
+export function signInErrorText(code: string): string {
+  return SIGN_IN_ERRORS.get(code) ?? "GitHub sign-in did not finish. Try again.";
+}
+
+function SignIn({ error }: { error: string | null }) {
+  return (
+    <main className="center hero">
+      <h1>open.project</h1>
+      <p>Plan GitHub Projects boards from one place. Every change reads and writes GitHub as you.</p>
+      {error && (
+        <p className="banner warn" role="alert">
+          {signInErrorText(error)}
+        </p>
+      )}
+      <a className="button primary" href="/auth/github/login">
+        Sign in with GitHub
+      </a>
+    </main>
+  );
+}
+
+function Page({ route }: { route: Route }) {
+  switch (route.name) {
+    case "home":
+      return <Home owner={null} />;
+    case "owner":
+      return <Home owner={route.owner} />;
+    case "project":
+      return <ProjectRoute route={route} />;
+    case "repo":
+      return (
+        <>
+          <ScopeStatus scope={{ kind: "repo", owner: route.owner, repo: route.repo }} owner={route.owner} />
+          <RepoPage route={route} />
+        </>
+      );
+    case "issue":
+      return (
+        <>
+          <ScopeStatus scope={{ kind: "repo", owner: route.owner, repo: route.repo }} owner={route.owner} />
+          <IssuePage route={route} />
+        </>
+      );
+    case "pull":
+      return (
+        <>
+          <ScopeStatus scope={{ kind: "repo", owner: route.owner, repo: route.repo }} owner={route.owner} />
+          <PullPage route={route} />
+        </>
+      );
+    case "discussion":
+      return (
+        <>
+          <ScopeStatus scope={{ kind: "repo", owner: route.owner, repo: route.repo }} owner={route.owner} />
+          <DiscussionPage route={route} />
+        </>
+      );
+    case "legacy-project":
+      return <LegacyProject projectId={route.projectId} />;
+    case "not-found":
+      return <NotFound />;
+  }
+}
+
+/**
+ * A project route. ProjectPage resolves owner and number straight to the project (findProject, not the
+ * first page of listProjects) and renders the one h1; the live status appears once the node id is known.
+ * The status sits before the page in a fixed slot, so its arrival does not remount the page or its heading.
+ */
+function ProjectRoute({ route }: { route: Extract<Route, { name: "project" }> }) {
+  const [projectId, setProjectId] = useState<string | null>(null);
+  return (
+    <>
+      {projectId ? <ScopeStatus scope={{ kind: "project", projectId }} owner={route.owner} /> : null}
+      <ProjectPage route={route} onResolved={setProjectId} />
+    </>
+  );
+}
+
+/** Redirects the legacy #/owner/PVT_... form to the numbered project route. */
+function LegacyProject({ projectId }: { projectId: string }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!owner) return;
-    setState(null);
+    let alive = true;
     setError(null);
-    api.projects(owner).then(setState, (e: Error) => setError(e.message));
-  }, [owner]);
+    api.getProject(projectId).then(
+      (project) => {
+        if (!alive) return;
+        // replace, so the back button does not return to the legacy URL and redirect again.
+        location.replace(formatRoute({ name: "project", owner: project.owner, number: project.number, view: "board" }));
+      },
+      (err: Error) => {
+        if (alive) setError(err.message);
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [projectId]);
 
+  if (error) {
+    return (
+      <>
+        <h1>Project not found</h1>
+        <p className="error" role="alert">
+          {error}
+        </p>
+      </>
+    );
+  }
+  return <h1>Opening project…</h1>;
+}
+
+function NotFound() {
   return (
-    <main className="picker">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (input.trim()) onPick(input.trim(), null);
-        }}
-      >
-        <label>
-          GitHub organization or user
-          <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="journey-to-code-org" autoFocus />
-        </label>
-        <button className="button primary">Open</button>
-      </form>
-      {error && <p className="error">{error}</p>}
-      {state && !state.installed && (
+    <section>
+      <h1>Page not found</h1>
+      <p>
+        That address does not match a page. <a href="#/">Go home</a>.
+      </p>
+    </section>
+  );
+}
+
+const STATUS_LABEL: Record<LiveStatus, string> = {
+  connecting: "Connecting",
+  live: "Live",
+  offline: "Offline",
+  "not-installed": "Not installed",
+};
+
+/**
+ * The live status for a project or repository. It reads Live only when the server reports installed
+ * and the stream is open. Not-installed warnings show on every project and repository page.
+ */
+function ScopeStatus({ scope, owner }: { scope: LiveScope; owner: string }) {
+  const { status } = useLiveInvalidation(scope, noop);
+  return (
+    <div className="scope-status">
+      <span className={`live-chip ${status}`} role="status">
+        <span className="dot-mark" aria-hidden="true" />
+        {STATUS_LABEL[status]}
+      </span>
+      {status === "not-installed" && (
         <p className="banner warn">
-          open.project isn't installed on <b>{owner}</b>. You can still work here, but nothing will update live until it is.
+          open.project isn't installed on <b>{owner}</b>. Pages still work, but nothing updates live until it is.
         </p>
       )}
-      {state && (
-        <ul className="projects">
-          {state.projects.length === 0 && <li className="muted">No projects you can see.</li>}
-          {state.projects.map((p) => (
-            <li key={p.id}>
-              <button className="card" onClick={() => onPick(owner!, p.id)}>
-                <b>{p.title}</b> <span className="muted">#{p.number}</span>
-                {p.closed && <span className="pill">closed</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </main>
+    </div>
   );
+}
+
+function noop() {}
+
+class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  override componentDidCatch(error: unknown, info: ErrorInfo) {
+    // Logged for the developer only. The screen shows a fixed message, never the error text.
+    console.error("page failed to render", error, info.componentStack);
+  }
+
+  override render() {
+    if (this.state.failed) {
+      return (
+        <section className="page-error">
+          <h1>This page could not load</h1>
+          <p>Use the navigation above to go somewhere else, or reload the page.</p>
+        </section>
+      );
+    }
+    return this.props.children;
+  }
 }

@@ -1,0 +1,184 @@
+/* Requests tab (intake forms). Colours come from the tokens in styles.css, so light and dark themes both apply. */
+
+.intake-tab {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.intake-tab [tabindex="-1"]:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.intake-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.intake-template {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+
+.intake-template-text {
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+
+.intake-template h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.intake-template p {
+  margin: 0;
+}
+
+.intake-skipped {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--muted);
+}
+
+.intake-skipped p,
+.intake-skipped ul {
+  margin: 0;
+}
+
+.intake-skipped code {
+  overflow-wrap: anywhere;
+}
+
+.intake-form {
+  max-width: 40rem;
+}
+
+.intake-form input[type="text"],
+.intake-form textarea,
+.intake-form select {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.intake-title-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.intake-title-row .intake-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  box-sizing: border-box;
+}
+
+.intake-prefix {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.intake-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.intake-field-error {
+  margin: 0.25rem 0 0;
+}
+
+.intake-guidance {
+  padding: 0.25rem 0.75rem;
+  border-left: 3px solid var(--line-strong);
+  color: var(--muted);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.intake-guidance p {
+  margin: 0.5rem 0;
+}
+
+.intake-checks {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.intake-checks legend {
+  padding: 0;
+}
+
+.intake-summary {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--err);
+  border-radius: 6px;
+  background: var(--panel);
+}
+
+.intake-summary-title {
+  margin: 0;
+  color: var(--err);
+  font-weight: 600;
+}
+
+.intake-summary ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.intake-confirm {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.intake-created {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--ok-bg);
+  overflow-wrap: anywhere;
+}
+
+.intake-created p {
+  margin: 0;
+}
+
+@media (max-width: 420px) {
+  .intake-template {
+    align-items: stretch;
+  }
+
+  .intake-template .button {
+    width: 100%;
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "_marker": "SYNTHETIC: hand-written from GitHub's documented webhook shape. Not recorded from a redelivery. Titles and bodies are placeholders that tests check never reach a sink.",
+  "_verify": false,
+  "event": "installation_repositories",
+  "cases": [
+    {
+      "action": "added",
+      "payload": {
+        "action": "added",
+        "installation": {
+          "id": 42,
+          "node_id": "I_INST_SYNTH1",
+          "account": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "sender": {
+          "login": "synthetic-user",
+          "type": "User"
+        },
+        "repository_selection": "selected",
+        "repositories_added": [
+          {
+            "id": 1,
+            "node_id": "R_SYNTH1",
+            "full_name": "journey-to-code-org/potomac-test"
+          }
+        ],
+        "repositories_removed": []
+      },
+      "expect": {
+        "subject": "installation",
+        "kind": "installation.added",
+        "action": "added",
+        "nodeId": null,
+        "projectNodeId": null,
+        "contentNodeId": null,
+        "headSha": null,
+        "repositoryNodeId": null,
+        "installationId": 42,
+        "owner": "journey-to-code-org"
+      }
+    },
+    {
+      "action": "removed",
+      "payload": {
+        "action": "removed",
+        "installation": {
+          "id": 42,
+          "node_id": "I_INST_SYNTH1",
+          "account": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "sender": {
+          "login": "synthetic-user",
+          "type": "User"
+        },
+        "repository_selection": "selected",
+        "repositories_added": [
+          {
+            "id": 1,
+            "node_id": "R_SYNTH1",
+            "full_name": "journey-to-code-org/potomac-test"
+          }
+        ],
+        "repositories_removed": []
+      },
+      "expect": {
+        "subject": "installation",
+        "kind": "installation.removed",
+        "action": "removed",
+        "nodeId": null,
+        "projectNodeId": null,
+        "contentNodeId": null,
+        "headSha": null,
+        "repositoryNodeId": null,
+        "installationId": 42,
+        "owner": "journey-to-code-org"
+      }
+    }
+  ]
+}

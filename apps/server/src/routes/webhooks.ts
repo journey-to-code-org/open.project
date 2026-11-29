@@ -1,15 +1,15 @@
-import { verifyGitHubSignature, type EventProcessor } from "@open-project/sync";
+import { verifyGitHubSignature, type JobEventProcessor } from "@open-project/sync";
 import type { FastifyInstance } from "fastify";
 
 export interface WebhookOptions {
   secret: string;
-  processor: EventProcessor;
+  processor: JobEventProcessor;
 }
 
 /**
- * GitHub App webhook receiver. The signature is checked on the raw bytes before anything else.
- * Sinks run before we answer, so they must stay quick: GitHub gives up after 10s. Moving them
- * to a queue, and reconciling missed deliveries, is on the roadmap.
+ * GitHub App webhook receiver (DESIGN.md 2.1, 5.9). The signature is checked on the raw bytes before
+ * anything else. The processor writes the delivery and its per-sink jobs in one transaction, then the
+ * route answers 202 "queued". No sink runs inside the request, so GitHub's 10-second limit is safe.
  */
 export async function webhookRoutes(app: FastifyInstance, opts: WebhookOptions) {
   // Encapsulated: only this plugin sees bodies as raw strings.

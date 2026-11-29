@@ -24,4 +24,12 @@ The same App's OAuth credentials sign users in (user-to-server tokens, with expi
 - Interfaces still work where the App isn't installed (the user token is enough to read and write),
   but live updates need the installation's webhooks. The UI says so.
 - GitHub Apps can't reach user-owned Projects V2 boards the way they reach org-owned ones, so
-  org projects are the supported path.
+  org projects are the supported path. A user-owned project returns 422 "not supported on user accounts"
+  (decision D42).
+
+## Amendment (proposed, 2026-11-29)
+
+- **Line 17** (installation tokens for the Discord notifier reading an item) is superseded by ADR 0007.
+  Installation tokens are read-only and serve background work such as reconciliation and installation
+  lifecycle. They never read titles for channel output, which is read as the linking person and only
+  for public repositories (decision D9, D31).

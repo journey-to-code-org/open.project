@@ -1,0 +1,147 @@
+import { checkIntake, GraphQLRequestError, InvalidInputError, NotFoundError, parseIntakeTemplate, type ActingGateways, type IntakeTemplate } from "@open-project/core";
+import type { FastifyInstance } from "fastify";
+import { actingFor, assertVisibilityConfirmed, repoParams, visibilityConfirm, type RepoPathParams } from "./repos";
+import type { ApiOptions } from "./shared";
+
+/**
+ * Intake form routes. A repository's GitHub issue forms (the YAML files in .github/ISSUE_TEMPLATE) are listed for
+ * the signed-in person, and submitting one creates an ordinary issue as that person (ADR 0003). Nothing is stored
+ * (ADR 0001).
+ */
+
+/** A form as the Requests tab reads it. */
+export type IntakeTemplateView = Pick<IntakeTemplate, "slug" | "name" | "description" | "titlePrefix" | "fields">;
+
+type ParsedForm = { ok: true; template: IntakeTemplate } | { ok: false; reason: string };
+
+/** Parses one form file. A file that does not parse gives core's fixed reason, which never repeats its YAML. */
+function parseForm(slug: string, text: string): ParsedForm {
+  try {
+    return { ok: true, template: parseIntakeTemplate(slug, text) };
+  } catch (err) {
+    if (err instanceof InvalidInputError) return { ok: false, reason: err.message };
+    throw err;
+  }
+}
+
+/** A board the client cannot read: it is missing, or GitHub will not show it to this person. */
+function isNotReadable(err: unknown): boolean {
+  return err instanceof NotFoundError || (err instanceof GraphQLRequestError && (err.type === "NOT_FOUND" || err.type === "FORBIDDEN"));
+}
+
+/**
+ * A board reference "owner/number" (as in the project URL), resolved to its node id. A board the client cannot read is
+ * null, so it is reported and the issue is still created. Any other failure (GitHub unavailable, rate limited, a sign-in
+ * that has expired) is raised, so the request fails whole and no issue is created without the board by accident.
+ */
+async function resolveBoard(projects: ActingGateways["projects"], ref: string): Promise<string | null> {
+  const match = /^([^/]+)\/(\d+)$/.exec(ref);
+  if (!match) return null;
+  try {
+    return await projects.findProjectId(match[1] ?? "", Number(match[2]));
+  } catch (err) {
+    if (isNotReadable(err)) return null;
+    throw err;
+  }
+}
+
+const formParams = {
+  ...repoParams,
+  required: ["owner", "repo", "slug"],
+  properties: { ...repoParams.properties, slug: { type: "string", minLength: 1, maxLength: 200 } },
+} as const;
+
+/**
+ * Fastify strips unknown keys (removeAdditional), so additionalProperties alone would not refuse one. Ajv evaluates
+ * propertyNames before additionalProperties, so propertyNames sees an unknown key first and the schema refuses it.
+ */
+const submitBody = {
+  type: "object",
+  additionalProperties: false,
+  propertyNames: { enum: ["title", "answers", "visibilityConfirm"] },
+  required: ["title", "answers"],
+  properties: {
+    // checkIntake reports an empty or long title by field, so the schema accepts any string here.
+    title: { type: "string" },
+    answers: { type: "object" },
+    visibilityConfirm,
+  },
+} as const;
+
+export async function intakeRoutes(app: FastifyInstance, opts: ApiOptions) {
+  const gw = (githubId: number | null) => actingFor(opts, githubId);
+
+  app.get<{ Params: RepoPathParams }>("/api/repos/:owner/:repo/intake", { schema: { params: repoParams } }, async (req) => {
+    const g = await gw(req.githubId);
+    // getRepo is the readability check: a repository the person cannot read is a 404 (NotFoundError).
+    await g.repos.getRepo(req.params.owner, req.params.repo);
+    const files = await g.repos.readIntakeTemplates(req.params.owner, req.params.repo);
+    const templates: IntakeTemplateView[] = [];
+    const skipped: { slug: string; reason: string }[] = [];
+    for (const file of files) {
+      const parsed = parseForm(file.slug, file.text);
+      if (parsed.ok) {
+        const { slug, name, description, titlePrefix, fields } = parsed.template;
+        templates.push({ slug, name, description, titlePrefix, fields });
+      } else {
+        skipped.push({ slug: file.slug, reason: parsed.reason });
+      }
+    }
+    return { templates, skipped };
+  });
+
+  app.post<{
+    Params: RepoPathParams & { slug: string };
+    Body: { title: string; answers: Record<string, unknown>; visibilityConfirm?: "PUBLIC" };
+  }>(
+    "/api/repos/:owner/:repo/intake/:slug",
+    { schema: { params: formParams, body: submitBody } },
+    async (req, reply) => {
+      const g = await gw(req.githubId);
+      const repo = await g.repos.getRepo(req.params.owner, req.params.repo);
+      // A form creates an issue, so a repository with issues turned off is refused first (as POST /issues refuses it).
+      if (!repo.hasIssuesEnabled) return reply.code(409).send({ error: "Issues are turned off on this repository" });
+      const files = await g.repos.readIntakeTemplates(req.params.owner, req.params.repo);
+      const file = files.find((f) => f.slug === req.params.slug);
+      const parsed = file ? parseForm(file.slug, file.text) : null;
+      if (!parsed || !parsed.ok) return reply.code(404).send({ error: "Unknown request form" });
+      const { template } = parsed;
+
+      const check = checkIntake(template, { title: req.body.title, answers: req.body.answers });
+      if (!check.ok) return reply.code(400).send({ error: "Check the highlighted fields.", errors: check.errors });
+      assertVisibilityConfirmed(repo, req.body.visibilityConfirm);
+
+      // Labels: each distinct label the form names is looked up by its exact name. One that exists is applied; one that
+      // does not is reported, never created.
+      const labelIds: string[] = [];
+      const skippedLabels: string[] = [];
+      for (const name of new Set(template.labels)) {
+        const id = await g.repos.findLabelId(req.params.owner, req.params.repo, name);
+        if (id) labelIds.push(id);
+        else skippedLabels.push(name);
+      }
+
+      // Boards: a board that cannot be read is reported, never created.
+      const projectV2Ids: string[] = [];
+      const skippedProjects: string[] = [];
+      for (const ref of new Set(template.projects)) {
+        const id = await resolveBoard(g.projects, ref);
+        if (id) projectV2Ids.push(id);
+        else skippedProjects.push(ref);
+      }
+
+      // The signed-in person's gateways create the issue (ADR 0003). No installation token writes it.
+      const issue = await g.issues.create(repo.id, {
+        title: check.title,
+        body: check.body,
+        ...(labelIds.length > 0 ? { labelIds } : {}),
+        ...(projectV2Ids.length > 0 ? { projectV2Ids } : {}),
+      });
+      return reply.code(201).send({
+        number: issue.number,
+        url: issue.url,
+        skipped: { labels: skippedLabels, projects: skippedProjects },
+      });
+    },
+  );
+}

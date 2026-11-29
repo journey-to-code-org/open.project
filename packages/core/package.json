@@ -4,6 +4,13 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "schema:update": "tsx scripts/update-schema.ts"
+  },
+  "dependencies": {
+    "yaml": "^2"
   }
 }

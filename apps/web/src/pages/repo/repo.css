@@ -1,0 +1,103 @@
+/* Repository, issue, label and milestone pages (WP-WEB-REPO). Colours come from the tokens in styles.css. */
+
+.repo-page,
+.issue-page { min-width: 0; }
+
+.repo-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.repo-head h1 { margin: 0; }
+.repo-name { overflow-wrap: anywhere; }
+
+.visibility-badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); text-transform: capitalize; }
+.visibility-badge.public { border-color: var(--warn); color: var(--warn); background: var(--warn-bg); }
+
+.repo-tabs ul { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
+.repo-tab { display: inline-flex; align-items: center; min-height: 44px; padding: 4px 12px; color: var(--text); text-decoration: none; border-bottom: 3px solid transparent; }
+.repo-tab:hover { text-decoration: underline; }
+.repo-tab[aria-current="page"] { border-bottom-color: var(--accent); font-weight: 600; }
+.repo-tab-body { min-width: 0; }
+
+.tab-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.tab-head h2 { margin: 0; }
+
+.facts { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 8px 16px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .facts { grid-template-columns: minmax(0, 1fr); }
+  .facts dd { margin-bottom: 8px; }
+}
+
+.filter-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 12px 0; }
+.filter-bar .field { min-width: 0; flex: 1 1 160px; }
+.filter-bar select,
+.filter-bar input,
+.filter-inline select { min-height: 44px; max-width: 100%; }
+.filter-inline { max-width: 280px; margin: 12px 0; }
+
+.issue-list,
+.label-list,
+.milestone-list,
+.sub-issue-list,
+.plain-list { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 8px; }
+.issue-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: baseline; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.issue-title { overflow-wrap: anywhere; font-weight: 600; }
+.issue-meta { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+.state-pill { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line-strong); white-space: nowrap; }
+.state-pill.open { border-color: var(--accent); color: var(--accent); }
+.state-pill.closed { color: var(--muted); }
+
+.stack-form { display: grid; gap: 10px; }
+.stack-form textarea,
+.label-form textarea,
+.milestone-form textarea { width: 100%; min-width: 0; font: inherit; }
+.stack-form input,
+.stack-form select { min-height: 44px; max-width: 100%; }
+
+.label-options { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-wrap: wrap; gap: 6px 12px; min-width: 0; }
+.label-options legend { padding: 0 4px; }
+.check { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; }
+
+.crumbs { margin: 0 0 4px; overflow-wrap: anywhere; }
+.issue-byline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.issue-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 20px; margin-top: 12px; }
+@media (max-width: 800px) {
+  .issue-layout { grid-template-columns: minmax(0, 1fr); }
+}
+.issue-main,
+.issue-side { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.issue-section { display: grid; gap: 8px; min-width: 0; }
+.issue-section h2 { margin: 8px 0 0; font-size: 18px; }
+.side-section { display: grid; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); min-width: 0; }
+.side-section legend,
+.side-label { font-weight: 600; }
+.side-section select { min-height: 44px; max-width: 100%; }
+
+.plain-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.issue-body { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-width: 0; }
+
+/*
+ * Issue comments sit under .issue-page. The grid and gap of .comment, and the flex row of .comment-head, are
+ * discussions.css values that this page shows today (they load first, and repo.css wins where both set one), so they
+ * are written here to keep the page the same.
+ */
+.issue-page .comment-list { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 8px; min-width: 0; }
+.issue-page .comment { padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-width: 0; display: grid; gap: 6px; }
+.issue-page .comment-head { margin: 0 0 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); }
+.issue-page .comment-head b { color: var(--text); }
+
+.label-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-width: 0; }
+.label-desc { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.label-form { display: grid; gap: 10px; width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); margin: 12px 0; min-width: 0; }
+.label-form h3,
+.milestone-form h3 { margin: 0; font-size: 16px; }
+.label-form-fields { display: flex; flex-wrap: wrap; gap: 12px; }
+.label-form-fields .field { flex: 1 1 200px; min-width: 0; }
+.label-form input { min-height: 44px; max-width: 100%; }
+.color-picker { width: 48px; min-height: 44px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); }
+
+.milestone-row { display: grid; gap: 6px; }
+.milestone-title { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.milestone-form { padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); margin: 12px 0; }
+progress { accent-color: var(--accent); max-width: 100%; vertical-align: middle; }

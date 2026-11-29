@@ -1,0 +1,113 @@
+/* Markdown bodies (issues, pull requests, discussions and comments). Colours come from the tokens in styles.css,
+   so light and dark themes both apply. Tables and code scroll sideways instead of widening a 360 px screen. */
+
+.md {
+  min-width: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.md > :first-child {
+  margin-top: 0;
+}
+.md > :last-child {
+  margin-bottom: 0;
+}
+.md p,
+.md ul,
+.md ol,
+.md blockquote,
+.md pre,
+.md .md-table,
+.md hr {
+  margin: 0 0 10px;
+}
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  margin: 14px 0 6px;
+  line-height: 1.25;
+}
+.md h3 {
+  font-size: 18px;
+}
+.md h4 {
+  font-size: 16px;
+}
+.md h5 {
+  font-size: 14px;
+}
+.md h6 {
+  font-size: 13px;
+  color: var(--muted);
+}
+.md ul,
+.md ol {
+  padding-left: 1.6em;
+}
+.md li + li {
+  margin-top: 3px;
+}
+.md li > p {
+  margin-bottom: 4px;
+}
+.md li.md-task {
+  list-style: none;
+  margin-left: -1.4em;
+}
+.md li.md-task input {
+  margin: 0 0.4em 0 0;
+  accent-color: var(--accent);
+}
+.md code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  font-size: 0.9em;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+}
+.md pre {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  overflow-x: auto;
+  line-height: 1.45;
+}
+.md pre code {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.md blockquote {
+  padding: 0 12px;
+  border-left: 3px solid var(--line-strong);
+  color: var(--muted);
+}
+.md .md-table {
+  overflow-x: auto;
+}
+.md table {
+  border-collapse: collapse;
+}
+.md th,
+.md td {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  vertical-align: top;
+  text-align: left;
+}
+.md th {
+  background: var(--bg);
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.md del {
+  color: var(--muted);
+}

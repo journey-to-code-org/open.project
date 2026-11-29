@@ -1,0 +1,583 @@
+// Requests tab (WP-WEB-INTAKE): the repository's GitHub issue forms, listed, and one form at a time. Submitting creates an
+// ordinary issue as the signed-in person (ADR 0003). The form mirrors GitHub's issue forms; the server stays the authority.
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { ApiError } from "../../api/client";
+import {
+  IntakeCheckError,
+  listIntake,
+  submitIntake,
+  type IntakeAnswers,
+  type IntakeCreated,
+  type IntakeField,
+  type IntakeList,
+  type IntakeTemplateView,
+} from "../../api/intake";
+import { LiveRegion } from "../../components/LiveRegion";
+import { visibilityConfirmFor, VisibilityWarning } from "../../components/VisibilityWarning";
+import { errorText, type RepoProps } from "./shared";
+import { toggleId } from "./view-model";
+import "./intake.css";
+
+export const TITLE_MAX = 200;
+/** GitHub's limit for an issue title. The form's prefix and the client's title together must fit in it. */
+export const ISSUE_TITLE_MAX = 256;
+const INPUT_MAX = 500;
+const TEXTAREA_MAX = 20000;
+// The messages the server uses (packages/core/src/intake.ts, ANSWER), so the client's pre-check reads the same.
+const REQUIRED = "This field is required.";
+const TITLE_REQUIRED = "Enter a title.";
+const NOT_LISTED = "Choose only options from the list.";
+const REQUIRED_OPTION = "Check every option marked as required.";
+
+/** The form's state: the title as typed, and an answer for each field that takes one. */
+export interface IntakeFormState {
+  title: string;
+  answers: IntakeAnswers;
+}
+
+// ---- pure helpers (tested without the DOM) ----
+
+/** True for a field whose answer is a list of chosen labels: checkboxes, or a dropdown that allows several. */
+export function isListField(field: IntakeField): boolean {
+  return field.type === "checkboxes" || (field.type === "dropdown" && field.multiple);
+}
+
+/** The default answers: the default text, or nothing chosen. Markdown fields have no answer. */
+export function initialAnswers(template: IntakeTemplateView): IntakeAnswers {
+  const answers: IntakeAnswers = {};
+  for (const field of template.fields) {
+    if (field.type === "markdown") continue;
+    if (isListField(field)) answers[field.id] = [];
+    else answers[field.id] = field.type === "dropdown" ? "" : field.value;
+  }
+  return answers;
+}
+
+export function initialState(template: IntakeTemplateView): IntakeFormState {
+  return { title: "", answers: initialAnswers(template) };
+}
+
+/**
+ * The checks the server makes, for the easy ones: required fields, lengths and listed options. Keyed by field id, plus
+ * "title". The server's answer wins when the two disagree.
+ */
+export function clientErrors(template: IntakeTemplateView, state: IntakeFormState): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const title = state.title.trim();
+  if (title === "") errors.title = TITLE_REQUIRED;
+  else if (title.length > TITLE_MAX) errors.title = `Use at most ${TITLE_MAX} characters for the title.`;
+  else if (template.titlePrefix.length + title.length > ISSUE_TITLE_MAX) {
+    errors.title = `Use at most ${ISSUE_TITLE_MAX - template.titlePrefix.length} characters for the title.`;
+  }
+  for (const field of template.fields) {
+    if (field.type === "markdown") continue;
+    const message = answerError(field, state.answers[field.id]);
+    if (message !== null) errors[field.id] = message;
+  }
+  return errors;
+}
+
+function answerError(field: IntakeField, value: string | string[] | undefined): string | null {
+  const labels = field.options.map((option) => option.label);
+  if (isListField(field)) {
+    const chosen = Array.isArray(value) ? value : [];
+    if (chosen.some((label) => !labels.includes(label))) return NOT_LISTED;
+    if (field.options.some((option) => option.required && !chosen.includes(option.label))) return REQUIRED_OPTION;
+    return field.required && chosen.length === 0 ? REQUIRED : null;
+  }
+  // Text and a single dropdown are trimmed first, as the server trims them.
+  const text = typeof value === "string" ? value.trim() : "";
+  if (field.type === "dropdown") {
+    if (text !== "" && !labels.includes(text)) return NOT_LISTED;
+    return field.required && text === "" ? REQUIRED : null;
+  }
+  if (field.required && text === "") return REQUIRED;
+  const max = field.type === "textarea" ? TEXTAREA_MAX : INPUT_MAX;
+  return text.length > max ? `Use at most ${max} characters.` : null;
+}
+
+/**
+ * The request body: the trimmed title and trimmed text answers (the server trims both), in the I0 shapes and template order. An optional field that is
+ * empty is left out. A required field is sent even when empty, so the server gives the final answer.
+ */
+export function toSubmitBody(template: IntakeTemplateView, state: IntakeFormState): { title: string; answers: IntakeAnswers } {
+  const answers: IntakeAnswers = {};
+  for (const field of template.fields) {
+    if (field.type === "markdown") continue;
+    const value = state.answers[field.id];
+    if (isListField(field)) {
+      const chosen = Array.isArray(value) ? value : [];
+      // In option order, whatever order the boxes were ticked in.
+      const inOrder = field.options.map((option) => option.label).filter((label) => chosen.includes(label));
+      if (inOrder.length > 0 || field.required) answers[field.id] = inOrder;
+    } else {
+      const text = typeof value === "string" ? value.trim() : "";
+      if (text !== "" || field.required) answers[field.id] = text;
+    }
+  }
+  return { title: state.title.trim(), answers };
+}
+
+/** The error for one field, read from the object's own keys only. */
+export function errorFor(errors: Record<string, string>, id: string): string | undefined {
+  return Object.hasOwn(errors, id) ? errors[id] : undefined;
+}
+
+/** The error messages in form order: the title first, then the fields in template order, then any other key. */
+export function errorTexts(template: IntakeTemplateView, errors: Record<string, string>): string[] {
+  const keys = ["title", ...template.fields.map((field) => field.id), ...Object.keys(errors)];
+  const seen = new Set<string>();
+  const texts: string[] = [];
+  for (const key of keys) {
+    const text = errorFor(errors, key);
+    if (text === undefined || seen.has(key)) continue;
+    seen.add(key);
+    texts.push(text);
+  }
+  return texts;
+}
+
+/** The per-field errors of a 400 from the server, or null when the failure carries none. */
+export function serverFieldErrors(err: unknown): Record<string, string> | null {
+  if (!(err instanceof IntakeCheckError)) return null;
+  return Object.keys(err.errors).length > 0 ? err.errors : null;
+}
+
+/** The issue address when it is an https address. Anything else is not shown as a link. */
+export function issueHref(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Plain-words notes for the labels and projects the server did not apply. Empty when all of them applied. */
+export function skippedNotes(skipped: IntakeCreated["skipped"]): string[] {
+  const notes: string[] = [];
+  if (skipped.labels.length > 0) {
+    notes.push(`These labels do not exist in this repository, so they were not added: ${skipped.labels.join(", ")}.`);
+  }
+  if (skipped.projects.length > 0) {
+    notes.push(`These projects could not be found, so the request was not added to them: ${skipped.projects.join(", ")}.`);
+  }
+  return notes;
+}
+
+// ---- the tab ----
+
+export function IntakeTab({ owner, repo, info }: RepoProps) {
+  const [list, setList] = useState<IntakeList | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [active, setActive] = useState<IntakeTemplateView | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setList(null);
+    setLoadError(null);
+    listIntake(owner, repo).then(
+      (found) => {
+        if (alive) setList(found);
+      },
+      (err: unknown) => {
+        if (alive) setLoadError(errorText(err));
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [owner, repo]);
+
+  if (active) {
+    return <IntakeForm key={active.slug} owner={owner} repo={repo} info={info} template={active} onBack={() => setActive(null)} />;
+  }
+
+  return (
+    <div className="intake-tab">
+      <div className="tab-head">
+        <h2>Requests</h2>
+      </div>
+      <p className="muted">Each request form creates an issue in {info.nameWithOwner} under your name.</p>
+      {loadError && (
+        <p className="error" role="alert">
+          {loadError}
+        </p>
+      )}
+      {!list && !loadError && (
+        <p className="muted" role="status">
+          Loading request forms…
+        </p>
+      )}
+      {list && <TemplateList list={list} onStart={(template) => setActive(template)} />}
+    </div>
+  );
+}
+
+function TemplateList({ list, onStart }: { list: IntakeList; onStart: (template: IntakeTemplateView) => void }) {
+  return (
+    <>
+      {list.templates.length === 0 && (
+        <p className="muted">No request forms are set up in this repository yet. Its owners add them as YAML files in .github/ISSUE_TEMPLATE.</p>
+      )}
+      <ul className="intake-list">
+        {list.templates.map((template) => (
+          <li key={template.slug} className="intake-template">
+            <div className="intake-template-text">
+              <h3>{template.name}</h3>
+              {template.description && <p className="muted">{template.description}</p>}
+            </div>
+            <button type="button" className="button primary" onClick={() => onStart(template)}>
+              Start<span className="sr-only"> {template.name}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {list.skipped.length > 0 && (
+        <div className="intake-skipped">
+          <p>Some request forms could not be used:</p>
+          <ul>
+            {list.skipped.map((entry) => (
+              <li key={entry.slug}>
+                <code>{entry.slug}</code>: {entry.reason}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}
+
+function IntakeForm({
+  owner,
+  repo,
+  info,
+  template,
+  onBack,
+}: RepoProps & { template: IntakeTemplateView; onBack: () => void }) {
+  const [form, setForm] = useState<IntakeFormState>(() => initialState(template));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [visibilityNeeded, setVisibilityNeeded] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [created, setCreated] = useState<IntakeCreated | null>(null);
+  const [round, setRound] = useState(0);
+  const titleId = useId();
+  const titleErrorId = `${titleId}-error`;
+  const inFlight = useRef(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const createdRef = useRef<HTMLDivElement>(null);
+
+  // Focus goes to the heading when the form opens and after "Submit another", and to the summary or the status line when they appear.
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, [round]);
+  useEffect(() => {
+    if (Object.keys(errors).length > 0) summaryRef.current?.focus();
+  }, [errors]);
+  useEffect(() => {
+    if (created) createdRef.current?.focus();
+  }, [created]);
+
+  async function send(confirm: "PUBLIC" | undefined) {
+    if (inFlight.current) return;
+    const problems = clientErrors(template, form);
+    if (Object.keys(problems).length > 0) {
+      setFormError(null);
+      setErrors(problems);
+      return;
+    }
+    inFlight.current = true;
+    setErrors({});
+    setFormError(null);
+    setSubmitting(true);
+    try {
+      const body = toSubmitBody(template, form);
+      const result = await submitIntake(owner, repo, template.slug, { ...body, ...(confirm ? { visibilityConfirm: confirm } : {}) });
+      setVisibilityNeeded(false);
+      setCreated(result);
+    } catch (err) {
+      const fields = serverFieldErrors(err);
+      if (fields) setErrors(fields);
+      else if (err instanceof ApiError && err.body.gate === "visibility") setVisibilityNeeded(true);
+      else setFormError(errorText(err));
+    } finally {
+      inFlight.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  function setAnswer(id: string, value: string | string[]) {
+    setForm((prev) => ({ ...prev, answers: { ...prev.answers, [id]: value } }));
+  }
+
+  function submitAnother() {
+    setCreated(null);
+    setForm(initialState(template));
+    setErrors({});
+    setFormError(null);
+    setVisibilityNeeded(false);
+    setRound((n) => n + 1);
+  }
+
+  const header = (
+    <div className="tab-head">
+      <h2 ref={headingRef} tabIndex={-1}>
+        {template.name}
+      </h2>
+      <button type="button" className="button" onClick={onBack} disabled={submitting}>
+        Back
+      </button>
+    </div>
+  );
+
+  if (created) {
+    const href = issueHref(created.url);
+    return (
+      <div className="intake-tab">
+        {header}
+        <div className="intake-created" role="status" tabIndex={-1} ref={createdRef}>
+          <p>
+            <strong>Request created</strong>
+            {". "}
+            {href ? (
+              <a href={href} target="_blank" rel="noopener noreferrer">
+                View issue #{created.number}
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            ) : (
+              `Issue #${created.number}.`
+            )}
+          </p>
+          {skippedNotes(created.skipped).map((note) => (
+            <p key={note} className="muted">
+              {note}
+            </p>
+          ))}
+          <div className="dialog-actions">
+            <button type="button" className="button primary" onClick={submitAnother}>
+              Submit another
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const summary = errorTexts(template, errors);
+  const titleError = errorFor(errors, "title");
+  return (
+    <div className="intake-tab">
+      {header}
+      {template.description && <p className="muted">{template.description}</p>}
+      <form
+        className="stack-form intake-form"
+        noValidate
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          void send(visibilityConfirmFor(info.visibility));
+        }}
+      >
+        <p className="muted">Fields marked (required) must be filled in.</p>
+        {summary.length > 0 && (
+          <div className="intake-summary" role="alert" tabIndex={-1} ref={summaryRef}>
+            <p className="intake-summary-title">Check the highlighted fields.</p>
+            <ul>
+              {summary.map((text, index) => (
+                <li key={index}>{text}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <div className="field">
+          <label htmlFor={titleId} className="field-label">
+            Title (required)
+          </label>
+          <div className="intake-title-row">
+            {template.titlePrefix && <span className="intake-prefix">{template.titlePrefix}</span>}
+            <input
+              id={titleId}
+              className="intake-title"
+              value={form.title}
+              required
+              maxLength={TITLE_MAX}
+              aria-invalid={titleError ? true : undefined}
+              aria-describedby={titleError ? titleErrorId : undefined}
+              onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+            />
+          </div>
+          {titleError && (
+            <p id={titleErrorId} className="error intake-field-error">
+              {titleError}
+            </p>
+          )}
+        </div>
+        {template.fields.map((field) => (
+          <IntakeFieldControl
+            key={field.id}
+            field={field}
+            value={form.answers[field.id]}
+            error={errorFor(errors, field.id)}
+            onChange={(value) => setAnswer(field.id, value)}
+          />
+        ))}
+        <VisibilityWarning visibility={info.visibility} repository={info.nameWithOwner} action="This request" />
+        {visibilityNeeded && (
+          <div className="intake-confirm">
+            <VisibilityWarning visibility="PUBLIC" repository={info.nameWithOwner} action="This request" />
+            <div className="dialog-actions">
+              <button type="button" className="button primary" disabled={submitting} onClick={() => void send("PUBLIC")}>
+                Confirm and create public request
+              </button>
+            </div>
+          </div>
+        )}
+        {formError && (
+          <p className="error" role="alert">
+            {formError}
+          </p>
+        )}
+        <LiveRegion message={submitting ? "Creating request…" : null} />
+        <div className="dialog-actions">
+          <button type="submit" className="button primary" disabled={submitting}>
+            {submitting ? "Creating…" : info.visibility === "PUBLIC" ? "Create public request" : "Create request"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function IntakeGuidance({ text }: { text: string }) {
+  const paragraphs = text
+    .split(/\n\s*\n/)
+    .map((paragraph) => paragraph.trim())
+    .filter((paragraph) => paragraph !== "");
+  if (paragraphs.length === 0) return null;
+  return (
+    <div className="intake-guidance">
+      {paragraphs.map((paragraph, index) => (
+        <p key={index}>{paragraph}</p>
+      ))}
+    </div>
+  );
+}
+
+function IntakeFieldControl({
+  field,
+  value,
+  error,
+  onChange,
+}: {
+  field: IntakeField;
+  value: string | string[] | undefined;
+  error: string | undefined;
+  onChange: (next: string | string[]) => void;
+}) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  const errorId = `${id}-error`;
+  if (field.type === "markdown") return <IntakeGuidance text={field.value} />;
+
+  const label = field.required ? `${field.label} (required)` : field.label;
+  const describedBy =
+    [field.description ? hintId : null, error ? errorId : null].filter((part): part is string => part !== null).join(" ") || undefined;
+  const hint = field.description ? (
+    <p id={hintId} className="intake-hint">
+      {field.description}
+    </p>
+  ) : null;
+  const errorNode = error ? (
+    <p id={errorId} className="error intake-field-error">
+      {error}
+    </p>
+  ) : null;
+  const invalid = error ? true : undefined;
+
+  if (isListField(field)) {
+    const chosen = Array.isArray(value) ? value : [];
+    return (
+      <fieldset className="intake-checks" aria-describedby={describedBy}>
+        <legend className="field-label">{label}</legend>
+        {hint}
+        {field.options.map((option, index) => (
+          <label key={`${index}-${option.label}`} className="check">
+            <input
+              type="checkbox"
+              value={option.label}
+              checked={chosen.includes(option.label)}
+              onChange={() => onChange(toggleId(chosen, option.label))}
+            />
+            <span>{option.required ? `${option.label} (required)` : option.label}</span>
+          </label>
+        ))}
+        {errorNode}
+      </fieldset>
+    );
+  }
+
+  const text = typeof value === "string" ? value : "";
+  if (field.type === "dropdown") {
+    return (
+      <div className="field">
+        <label htmlFor={id} className="field-label">
+          {label}
+        </label>
+        {hint}
+        <select
+          id={id}
+          value={text}
+          required={field.required}
+          aria-describedby={describedBy}
+          aria-invalid={invalid}
+          onChange={(e) => onChange(e.target.value)}
+        >
+          <option value="">Choose one</option>
+          {field.options.map((option, index) => (
+            <option key={`${index}-${option.label}`} value={option.label}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        {errorNode}
+      </div>
+    );
+  }
+
+  return (
+    <div className="field">
+      <label htmlFor={id} className="field-label">
+        {label}
+      </label>
+      {hint}
+      {field.type === "textarea" ? (
+        <textarea
+          id={id}
+          rows={6}
+          value={text}
+          placeholder={field.placeholder || undefined}
+          required={field.required}
+          maxLength={TEXTAREA_MAX}
+          aria-describedby={describedBy}
+          aria-invalid={invalid}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      ) : (
+        <input
+          id={id}
+          type="text"
+          value={text}
+          placeholder={field.placeholder || undefined}
+          required={field.required}
+          maxLength={INPUT_MAX}
+          aria-describedby={describedBy}
+          aria-invalid={invalid}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
+      {errorNode}
+    </div>
+  );
+}

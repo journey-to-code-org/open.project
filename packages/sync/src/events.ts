@@ -44,3 +44,63 @@ export function toInvalidation(e: DomainEvent): Invalidation {
     repository: e.repository,
   };
 }
+
+// ---- Job events (DESIGN.md 4.2). Ids and kind only: no titles, URLs, actor logins or repository names. ----
+// Name note: the DomainEvent types above keep their names because the existing tests use them.
+// The DESIGN.md names for these types are Subject and Invalidation (JobEvent-based); Invalidation
+// is taken by the DomainEvent type, so the job version is JobInvalidation.
+
+/** Subjects the job pipeline routes on (DESIGN.md 4.2). */
+export type Subject =
+  | "project_item"
+  | "projects_v2"
+  | "issue"
+  | "sub_issue"
+  | "pull_request"
+  | "pull_request_review"
+  | "pull_request_review_comment"
+  | "pull_request_review_thread"
+  | "discussion"
+  | "discussion_comment"
+  | "label"
+  | "milestone"
+  | "check_run"
+  | "check_suite"
+  | "commit_status"
+  | "deployment_status"
+  | "push"
+  | "release"
+  | "installation"
+  /** Tracker inbound jobs (ADR 0012): written by the tracker intake, never by a GitHub webhook. */
+  | "tracker";
+
+/** What reaches sinks. Ids and kind only: no titles, URLs, actor logins or repository names (ADR 0001, map). */
+export interface JobEvent {
+  deliveryId: string;
+  kind: string;
+  subject: Subject;
+  action: string;
+  installationId: number | null;
+  owner: string | null;
+  nodeId: string | null;
+  projectNodeId: string | null;
+  contentNodeId: string | null;
+  repositoryNodeId: string | null;
+  headSha: string | null;
+}
+
+export type JobInvalidation = Pick<JobEvent, "kind" | "nodeId" | "projectNodeId" | "repositoryNodeId">;
+
+/**
+ * What a live-feed subscriber may receive (DESIGN.md 2.3, D10). project_item events carry nodeId null,
+ * so a project subscriber cannot learn the node id of an item it may not be able to read.
+ * Never carries owner, headSha, titles or actor data.
+ */
+export function toJobInvalidation(e: JobEvent): JobInvalidation {
+  return {
+    kind: e.kind,
+    nodeId: e.subject === "project_item" ? null : e.nodeId,
+    projectNodeId: e.projectNodeId,
+    repositoryNodeId: e.repositoryNodeId,
+  };
+}

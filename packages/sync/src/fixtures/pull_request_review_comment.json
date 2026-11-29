@@ -1,0 +1,157 @@
+{
+  "_marker": "SYNTHETIC: hand-written from GitHub's documented webhook shape. Not recorded from a redelivery. Titles and bodies are placeholders that tests check never reach a sink.",
+  "_verify": true,
+  "event": "pull_request_review_comment",
+  "cases": [
+    {
+      "action": "created",
+      "payload": {
+        "installation": {
+          "id": 42,
+          "node_id": "I_INST_SYNTH1",
+          "account": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "organization": {
+          "login": "journey-to-code-org"
+        },
+        "repository": {
+          "node_id": "R_SYNTH1",
+          "full_name": "journey-to-code-org/potomac-test",
+          "private": false,
+          "owner": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "sender": {
+          "login": "synthetic-user",
+          "type": "User"
+        },
+        "action": "created",
+        "comment": {
+          "node_id": "PRRC_SYNTH1",
+          "body": "SECRET BODY",
+          "html_url": "https://github.com/x/y/pull/12#c"
+        },
+        "pull_request": {
+          "node_id": "PR_SYNTH1",
+          "number": 12,
+          "title": "SECRET TITLE"
+        }
+      },
+      "expect": {
+        "subject": "pull_request_review_comment",
+        "kind": "pull_request_review_comment.created",
+        "action": "created",
+        "nodeId": "PRRC_SYNTH1",
+        "projectNodeId": null,
+        "contentNodeId": null,
+        "headSha": null,
+        "repositoryNodeId": "R_SYNTH1",
+        "installationId": 42,
+        "owner": "journey-to-code-org"
+      }
+    },
+    {
+      "action": "deleted",
+      "payload": {
+        "installation": {
+          "id": 42,
+          "node_id": "I_INST_SYNTH1",
+          "account": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "organization": {
+          "login": "journey-to-code-org"
+        },
+        "repository": {
+          "node_id": "R_SYNTH1",
+          "full_name": "journey-to-code-org/potomac-test",
+          "private": false,
+          "owner": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "sender": {
+          "login": "synthetic-user",
+          "type": "User"
+        },
+        "action": "deleted",
+        "comment": {
+          "node_id": "PRRC_SYNTH1",
+          "body": "SECRET BODY",
+          "html_url": "https://github.com/x/y/pull/12#c"
+        },
+        "pull_request": {
+          "node_id": "PR_SYNTH1",
+          "number": 12,
+          "title": "SECRET TITLE"
+        }
+      },
+      "expect": {
+        "subject": "pull_request_review_comment",
+        "kind": "pull_request_review_comment.deleted",
+        "action": "deleted",
+        "nodeId": "PRRC_SYNTH1",
+        "projectNodeId": null,
+        "contentNodeId": null,
+        "headSha": null,
+        "repositoryNodeId": "R_SYNTH1",
+        "installationId": 42,
+        "owner": "journey-to-code-org"
+      }
+    },
+    {
+      "action": "edited",
+      "payload": {
+        "installation": {
+          "id": 42,
+          "node_id": "I_INST_SYNTH1",
+          "account": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "organization": {
+          "login": "journey-to-code-org"
+        },
+        "repository": {
+          "node_id": "R_SYNTH1",
+          "full_name": "journey-to-code-org/potomac-test",
+          "private": false,
+          "owner": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "sender": {
+          "login": "synthetic-user",
+          "type": "User"
+        },
+        "action": "edited",
+        "comment": {
+          "node_id": "PRRC_SYNTH1",
+          "body": "SECRET BODY",
+          "html_url": "https://github.com/x/y/pull/12#c"
+        },
+        "pull_request": {
+          "node_id": "PR_SYNTH1",
+          "number": 12,
+          "title": "SECRET TITLE"
+        }
+      },
+      "expect": {
+        "subject": "pull_request_review_comment",
+        "kind": "pull_request_review_comment.edited",
+        "action": "edited",
+        "nodeId": "PRRC_SYNTH1",
+        "projectNodeId": null,
+        "contentNodeId": null,
+        "headSha": null,
+        "repositoryNodeId": "R_SYNTH1",
+        "installationId": 42,
+        "owner": "journey-to-code-org"
+      }
+    }
+  ]
+}

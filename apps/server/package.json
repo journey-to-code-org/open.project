@@ -15,6 +15,9 @@
     "@fastify/cookie": "^11.0.0",
     "@fastify/static": "^11.0.0",
     "fastify": "^5.2.0",
-    "octokit": "^5.0.5"
+    "octokit": "^5.0.5",
+    "@open-project/chat": "*",
+    "@open-project/automation": "*",
+    "@open-project/tracker": "*"
   }
 }

@@ -1,0 +1,160 @@
+{
+  "_marker": "SYNTHETIC: hand-written from GitHub's documented webhook shape. Not recorded from a redelivery. Titles and bodies are placeholders that tests check never reach a sink.",
+  "_verify": false,
+  "event": "pull_request_review",
+  "cases": [
+    {
+      "action": "submitted",
+      "payload": {
+        "installation": {
+          "id": 42,
+          "node_id": "I_INST_SYNTH1",
+          "account": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "organization": {
+          "login": "journey-to-code-org"
+        },
+        "repository": {
+          "node_id": "R_SYNTH1",
+          "full_name": "journey-to-code-org/potomac-test",
+          "private": false,
+          "owner": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "sender": {
+          "login": "synthetic-user",
+          "type": "User"
+        },
+        "action": "submitted",
+        "review": {
+          "node_id": "PRR_SYNTH1",
+          "state": "approved",
+          "body": "SECRET BODY",
+          "html_url": "https://github.com/x/y/pull/12#r"
+        },
+        "pull_request": {
+          "node_id": "PR_SYNTH1",
+          "number": 12,
+          "title": "SECRET TITLE"
+        }
+      },
+      "expect": {
+        "subject": "pull_request_review",
+        "kind": "pull_request_review.submitted",
+        "action": "submitted",
+        "nodeId": "PRR_SYNTH1",
+        "projectNodeId": null,
+        "contentNodeId": null,
+        "headSha": null,
+        "repositoryNodeId": "R_SYNTH1",
+        "installationId": 42,
+        "owner": "journey-to-code-org"
+      }
+    },
+    {
+      "action": "edited",
+      "payload": {
+        "installation": {
+          "id": 42,
+          "node_id": "I_INST_SYNTH1",
+          "account": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "organization": {
+          "login": "journey-to-code-org"
+        },
+        "repository": {
+          "node_id": "R_SYNTH1",
+          "full_name": "journey-to-code-org/potomac-test",
+          "private": false,
+          "owner": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "sender": {
+          "login": "synthetic-user",
+          "type": "User"
+        },
+        "action": "edited",
+        "review": {
+          "node_id": "PRR_SYNTH1",
+          "state": "approved",
+          "body": "SECRET BODY",
+          "html_url": "https://github.com/x/y/pull/12#r"
+        },
+        "pull_request": {
+          "node_id": "PR_SYNTH1",
+          "number": 12,
+          "title": "SECRET TITLE"
+        }
+      },
+      "expect": {
+        "subject": "pull_request_review",
+        "kind": "pull_request_review.edited",
+        "action": "edited",
+        "nodeId": "PRR_SYNTH1",
+        "projectNodeId": null,
+        "contentNodeId": null,
+        "headSha": null,
+        "repositoryNodeId": "R_SYNTH1",
+        "installationId": 42,
+        "owner": "journey-to-code-org"
+      }
+    },
+    {
+      "action": "dismissed",
+      "payload": {
+        "installation": {
+          "id": 42,
+          "node_id": "I_INST_SYNTH1",
+          "account": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "organization": {
+          "login": "journey-to-code-org"
+        },
+        "repository": {
+          "node_id": "R_SYNTH1",
+          "full_name": "journey-to-code-org/potomac-test",
+          "private": false,
+          "owner": {
+            "login": "journey-to-code-org"
+          }
+        },
+        "sender": {
+          "login": "synthetic-user",
+          "type": "User"
+        },
+        "action": "dismissed",
+        "review": {
+          "node_id": "PRR_SYNTH1",
+          "state": "approved",
+          "body": "SECRET BODY",
+          "html_url": "https://github.com/x/y/pull/12#r"
+        },
+        "pull_request": {
+          "node_id": "PR_SYNTH1",
+          "number": 12,
+          "title": "SECRET TITLE"
+        }
+      },
+      "expect": {
+        "subject": "pull_request_review",
+        "kind": "pull_request_review.dismissed",
+        "action": "dismissed",
+        "nodeId": "PRR_SYNTH1",
+        "projectNodeId": null,
+        "contentNodeId": null,
+        "headSha": null,
+        "repositoryNodeId": "R_SYNTH1",
+        "installationId": 42,
+        "owner": "journey-to-code-org"
+      }
+    }
+  ]
+}

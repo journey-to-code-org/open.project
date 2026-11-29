@@ -1,0 +1,89 @@
+/* Project pages (WP-WEB-PROJECTS). Uses the shell's colour tokens from styles.css, so light and dark mode follow it.
+   Wide content (the board's columns, the table) scrolls inside its own region; the page never scrolls sideways. */
+
+.pj-workspace { display: grid; gap: 12px; min-width: 0; }
+.pj-workspace:focus { outline: none; }
+
+.pj-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.pj-tabs ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.pj-github-link { margin-left: auto; font-size: 14px; }
+
+.pj-alert { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin: 0; padding: 8px 12px; border: 1px solid var(--err); border-radius: 8px; background: var(--panel); }
+
+/* Filters */
+.pj-filters { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: end; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.pj-filter { display: grid; gap: 4px; min-width: 0; flex: 0 1 auto; }
+.pj-filter select { max-width: 14rem; }
+.pj-filter-text { flex: 1 1 220px; }
+.pj-filter-text input { width: 100%; box-sizing: border-box; }
+
+/* Adding items */
+.pj-add { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.pj-add-form { display: grid; gap: 6px; min-width: 0; }
+.pj-details summary { cursor: pointer; color: var(--link); padding: 4px 0; }
+.pj-details textarea, .pj-draft-editor textarea { width: 100%; box-sizing: border-box; }
+
+/* Board */
+.pj-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min(280px, 85vw), 1fr); gap: 12px; overflow-x: auto; padding-bottom: 12px; min-width: 0; }
+.pj-column { background: color-mix(in srgb, var(--panel) 60%, var(--bg)); border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.pj-column-title { margin: 2px 4px 4px; font-size: 15px; }
+.pj-column-title:focus { outline: none; }
+.pj-column-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; min-height: 48px; }
+.pj-empty { padding: 8px 4px; }
+
+.pj-card { display: grid; gap: 6px; }
+.pj-card:focus-visible, .pj-card:focus { outline: 2px solid var(--focus); outline-offset: 2px; }
+.pj-card.archived { border-style: dashed; }
+.pj-card[draggable="true"] { cursor: grab; }
+.pj-card-title { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.4; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.pj-card-ref { margin: 0; }
+.pj-labels { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.pj-labels-inline { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.pj-values { margin: 0; display: grid; gap: 2px; }
+.pj-values div { display: flex; flex-wrap: wrap; gap: 6px; }
+.pj-values dt { color: var(--muted); }
+.pj-values dd { margin: 0; }
+.pj-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.pj-move select { max-width: 11rem; }
+.pj-small-button { font-size: 16px; border-color: var(--line); }
+.pj-small-button:disabled { opacity: 0.4; cursor: default; }
+
+/* Table */
+.pj-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); min-width: 0; }
+.pj-table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.pj-table caption { text-align: left; padding: 8px 10px; color: var(--muted); }
+.pj-table th, .pj-table td { text-align: left; padding: 6px 10px; border-top: 1px solid var(--line); vertical-align: top; }
+.pj-table thead th { border-top: 0; white-space: nowrap; }
+.pj-table-title { font-weight: 400; min-width: 14rem; }
+.pj-table tr:focus { outline: 2px solid var(--focus); outline-offset: -2px; }
+.pj-sort { background: none; border: 0; padding: 4px 0; font: inherit; font-weight: 600; color: var(--text); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line-strong); }
+
+/* Item dialog and editors */
+.pj-item { display: grid; gap: 12px; }
+.pj-item p { margin: 0; }
+.pj-item-actions, .pj-field-actions, .pj-rule-actions, .pj-field-row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pj-field { display: grid; gap: 4px; min-width: 0; }
+.pj-multi { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 0; display: grid; gap: 4px; }
+.pj-check { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; }
+.pj-check input { min-height: 0; }
+.pj-draft-editor { display: grid; gap: 6px; }
+.pj-preview { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--bg); }
+.pj-preview-body { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 4px 0 0; max-height: 12rem; overflow-y: auto; }
+
+/* Settings */
+.pj-settings { display: grid; gap: 16px; max-width: 760px; }
+.pj-panel { border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; background: var(--panel); display: grid; gap: 10px; min-width: 0; }
+.pj-panel h2 { margin: 0; font-size: 18px; }
+.pj-panel h3 { margin: 8px 0 0; font-size: 15px; }
+.pj-panel p { margin: 0; line-height: 1.5; }
+.pj-form { display: grid; gap: 6px; max-width: 560px; }
+.pj-options { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 0; display: grid; gap: 6px; }
+.pj-field-list, .pj-rules, .pj-channels { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pj-field-row, .pj-channels li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.pj-rule { border-top: 1px solid var(--line); padding: 8px 0; display: grid; gap: 6px; }
+.pj-runs { overflow-x: auto; }
+
+@media (pointer: coarse), (max-width: 600px) {
+  .pj-check { min-height: 44px; }
+  .pj-sort { min-height: 44px; }
+}

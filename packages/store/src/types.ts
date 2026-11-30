@@ -199,6 +199,34 @@ export interface TrackerLinkCodeInfo {
   displayName: string;
 }
 
+/**
+ * What a calendar feed reads, as references: "owner/name" repositories and "owner/number" boards, exactly as typed.
+ * No GitHub content is stored with them.
+ */
+export interface CalendarFeedSources {
+  /** "owner/name" repository references, as typed (trimmed, de-duplicated, in the order given). */
+  repos: string[];
+  /** "owner/number" board references (the project number as in the project URL). */
+  boards: string[];
+}
+
+/**
+ * A calendar feed as the store returns it. The token is not in this shape, and neither is its hash: the server shows the
+ * token once, and the store keeps only the hash, which calendarFeedForToken looks up (the calendar contract).
+ */
+export interface CalendarFeedInfo {
+  id: string;
+  /** The person who owns the feed. */
+  githubId: number;
+  /** 1 to 80 characters. */
+  label: string;
+  sources: CalendarFeedSources;
+  /** ISO 8601. */
+  createdAt: string;
+  /** ISO 8601. Moves when the label or the sources change. */
+  updatedAt: string;
+}
+
 export interface Store {
   // Delivery ledger and outbox: one transaction (DESIGN.md 6.2). Resolves false for a duplicate delivery.
   // An empty sink list records the delivery only. markDelivery is gone: this is the only ledger write.
@@ -380,6 +408,21 @@ export interface Store {
    * the person never saw survives). Without ids, every notice the person has is deleted.
    */
   dismissOwnerNotices(githubId: number, ids?: number[]): Promise<OwnerNotice[]>;
+
+  // Calendar feeds: a person's personal iCalendar subscription (the calendar contract). The store never receives the
+  // token. It receives only the token's SHA-256, and a revoked feed keeps its row but stops resolving.
+  createCalendarFeed(githubId: number, tokenHash: string, label: string, sources: CalendarFeedSources): Promise<CalendarFeedInfo>;
+  /** The person's active feeds, newest first. Revoked feeds are left out. */
+  listCalendarFeeds(githubId: number): Promise<CalendarFeedInfo[]>;
+  /** The active feed a token hash belongs to, or null for an unknown or a revoked hash. */
+  calendarFeedForToken(tokenHash: string): Promise<CalendarFeedInfo | null>;
+  /**
+   * Changes the label and the sources of the person's active feed, and sets updatedAt. The token and its hash do not
+   * change. Resolves null when the feed is not this person's, or is revoked.
+   */
+  updateCalendarFeed(githubId: number, id: string, change: { label: string; sources: CalendarFeedSources }): Promise<CalendarFeedInfo | null>;
+  /** Revokes the person's active feed. The row stays. Resolves true when an active feed was revoked. */
+  revokeCalendarFeed(githubId: number, id: string): Promise<boolean>;
 
   close(): Promise<void>;
 }

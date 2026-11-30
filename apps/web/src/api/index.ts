@@ -9,3 +9,4 @@ export * from "./chat";
 export * from "./automation";
 export * from "./tracker";
 export * from "./intake";
+export * from "./calendar";

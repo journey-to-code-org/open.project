@@ -3,6 +3,8 @@ import { SCHEDULE_CLAIM_MS } from "./constants";
 import type {
   AutomationRule,
   AutomationRun,
+  CalendarFeedInfo,
+  CalendarFeedSources,
   ChannelFlags,
   ChannelMapping,
   ChannelRepo,
@@ -88,6 +90,11 @@ export class MemoryStore implements Store {
   /** Owner notices in insert order. Filtered by person on read. Ids come from ownerNoticeSeq, as the table's do. */
   private ownerNotices: (OwnerNotice & { githubId: number })[] = [];
   private ownerNoticeSeq = 1;
+  /**
+   * Calendar feeds by feed id. Only the token's hash is kept, as the token_hash column keeps it. A revoked feed keeps its
+   * entry with revokedAt set, as its row keeps revoked_at.
+   */
+  private calendarFeeds = new Map<string, { info: CalendarFeedInfo; tokenHash: string; revokedAt: string | null }>();
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -625,6 +632,46 @@ export class MemoryStore implements Store {
     return removed.sort(newestFirst).map(toOwnerNotice);
   }
 
+  // ---- Calendar feeds (the calendar contract). The token never reaches the store: only its hash does. ----
+
+  async createCalendarFeed(githubId: number, tokenHash: string, label: string, sources: CalendarFeedSources): Promise<CalendarFeedInfo> {
+    this.requireKnownUser(githubId);
+    // The unique token_hash column refuses a second feed with the same hash, so the store refuses it too.
+    for (const f of this.calendarFeeds.values()) {
+      if (f.tokenHash === tokenHash) throw new Error("calendar feed token hash is already in use");
+    }
+    const now = isoTime(this.now());
+    const info: CalendarFeedInfo = { id: randomId(), githubId, label, sources: copySources(sources), createdAt: now, updatedAt: now };
+    this.calendarFeeds.set(info.id, { info, tokenHash, revokedAt: null });
+    return copyFeed(info);
+  }
+  async listCalendarFeeds(githubId: number): Promise<CalendarFeedInfo[]> {
+    // The map keeps insertion order. Reversing it first makes the stable sort put a later insert first on a tie in createdAt.
+    return [...this.calendarFeeds.values()]
+      .reverse()
+      .filter((f) => f.info.githubId === githubId && f.revokedAt === null)
+      .sort((a, b) => Date.parse(b.info.createdAt) - Date.parse(a.info.createdAt))
+      .map((f) => copyFeed(f.info));
+  }
+  async calendarFeedForToken(tokenHash: string): Promise<CalendarFeedInfo | null> {
+    for (const f of this.calendarFeeds.values()) {
+      if (f.tokenHash === tokenHash && f.revokedAt === null) return copyFeed(f.info);
+    }
+    return null;
+  }
+  async updateCalendarFeed(githubId: number, id: string, change: { label: string; sources: CalendarFeedSources }): Promise<CalendarFeedInfo | null> {
+    const f = this.calendarFeeds.get(id);
+    if (!f || f.info.githubId !== githubId || f.revokedAt !== null) return null;
+    f.info = { ...f.info, label: change.label, sources: copySources(change.sources), updatedAt: isoTime(this.now()) };
+    return copyFeed(f.info);
+  }
+  async revokeCalendarFeed(githubId: number, id: string): Promise<boolean> {
+    const f = this.calendarFeeds.get(id);
+    if (!f || f.info.githubId !== githubId || f.revokedAt !== null) return false;
+    f.revokedAt = isoTime(this.now());
+    return true;
+  }
+
   async close() {}
 
   private flagsFor(map: Map<string, MappingFlags>, id: string): MappingFlags {
@@ -676,6 +723,18 @@ function newestFirst(a: OwnerNotice, b: OwnerNotice): number {
 
 function toOwnerNotice(n: OwnerNotice): OwnerNotice {
   return { id: n.id, kind: n.kind, subjectId: n.subjectId, projectNodeId: n.projectNodeId, createdAt: n.createdAt };
+}
+
+function isoTime(ms: number): string {
+  return new Date(ms).toISOString();
+}
+
+function copySources(s: CalendarFeedSources): CalendarFeedSources {
+  return { repos: [...s.repos], boards: [...s.boards] };
+}
+
+function copyFeed(info: CalendarFeedInfo): CalendarFeedInfo {
+  return { ...info, sources: copySources(info.sources) };
 }
 
 function stripRepo(r: ChannelRepo & { createdAt: number }): ChannelRepo {

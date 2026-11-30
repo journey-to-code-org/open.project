@@ -4,6 +4,8 @@ import { SCHEDULE_CLAIM_MS } from "./constants";
 import type {
   AutomationRule,
   AutomationRun,
+  CalendarFeedInfo,
+  CalendarFeedSources,
   ChannelFlags,
   ChannelMapping,
   ChannelRepo,
@@ -29,6 +31,8 @@ const TRACKER_PENDING_DAYS = 7;
 const OWNER_NOTICE_LIMIT = 50;
 const MAX_ERROR_CHARS = 500;
 const UNLINK_REASON = "The creator unlinked Discord";
+/** Every calendar feed read lists these columns, and never token_hash. A constant: it is never user input. */
+const CALENDAR_FEED_COLUMNS = "id, github_id, label, repos, boards, created_at, updated_at";
 
 export class PostgresStore implements Store {
   private readonly pool: pg.Pool;
@@ -766,6 +770,47 @@ export class PostgresStore implements Store {
     return r.rows.map(rowToOwnerNotice).sort(newestFirst);
   }
 
+  // ---- Calendar feeds (the calendar contract). The token never reaches the store: only its hash, in token_hash. ----
+
+  async createCalendarFeed(githubId: number, tokenHash: string, label: string, sources: CalendarFeedSources): Promise<CalendarFeedInfo> {
+    const r = await this.pool.query(
+      `INSERT INTO calendar_feeds (id, github_id, token_hash, label, repos, boards)
+       VALUES ($1, $2, $3, $4, $5::text[], $6::text[])
+       RETURNING ${CALENDAR_FEED_COLUMNS}`,
+      [randomId(), githubId, tokenHash, label, sources.repos, sources.boards],
+    );
+    return rowToCalendarFeed(r.rows[0]);
+  }
+  async listCalendarFeeds(githubId: number): Promise<CalendarFeedInfo[]> {
+    const r = await this.pool.query(
+      `SELECT ${CALENDAR_FEED_COLUMNS} FROM calendar_feeds
+       WHERE github_id = $1 AND revoked_at IS NULL
+       ORDER BY created_at DESC, id DESC`,
+      [githubId],
+    );
+    return r.rows.map(rowToCalendarFeed);
+  }
+  async calendarFeedForToken(tokenHash: string): Promise<CalendarFeedInfo | null> {
+    const r = await this.pool.query(`SELECT ${CALENDAR_FEED_COLUMNS} FROM calendar_feeds WHERE token_hash = $1 AND revoked_at IS NULL`, [tokenHash]);
+    return r.rows[0] ? rowToCalendarFeed(r.rows[0]) : null;
+  }
+  async updateCalendarFeed(githubId: number, id: string, change: { label: string; sources: CalendarFeedSources }): Promise<CalendarFeedInfo | null> {
+    const r = await this.pool.query(
+      `UPDATE calendar_feeds SET label = $3, repos = $4::text[], boards = $5::text[], updated_at = now()
+       WHERE id = $1 AND github_id = $2 AND revoked_at IS NULL
+       RETURNING ${CALENDAR_FEED_COLUMNS}`,
+      [id, githubId, change.label, change.sources.repos, change.sources.boards],
+    );
+    return r.rows[0] ? rowToCalendarFeed(r.rows[0]) : null;
+  }
+  async revokeCalendarFeed(githubId: number, id: string): Promise<boolean> {
+    const r = await this.pool.query("UPDATE calendar_feeds SET revoked_at = now() WHERE id = $1 AND github_id = $2 AND revoked_at IS NULL RETURNING id", [
+      id,
+      githubId,
+    ]);
+    return (r.rowCount ?? 0) > 0;
+  }
+
   async close() {
     await this.pool.end();
   }
@@ -833,6 +878,17 @@ function rowToTrackerLinkCodeInfo(row: Record<string, any>): TrackerLinkCodeInfo
 
 function rowToOwnerNotice(row: Record<string, any>): OwnerNotice {
   return { id: Number(row.id), kind: row.kind, subjectId: row.subject_id, projectNodeId: row.project_node_id ?? null, createdAt: toMs(row.created_at) };
+}
+
+function rowToCalendarFeed(row: Record<string, any>): CalendarFeedInfo {
+  return {
+    id: row.id,
+    githubId: Number(row.github_id),
+    label: row.label,
+    sources: { repos: [...(row.repos as string[])], boards: [...(row.boards as string[])] },
+    createdAt: new Date(toMs(row.created_at)).toISOString(),
+    updatedAt: new Date(toMs(row.updated_at)).toISOString(),
+  };
 }
 
 function rowToMapping(row: Record<string, any>): ChannelMapping {

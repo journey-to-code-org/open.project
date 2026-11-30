@@ -16,13 +16,17 @@ const DROP_QUERY_PATHS = new Set(["/auth/github/callback", "/auth/github/login"]
 /** Query keys whose values are never logged. */
 const SECRET_KEYS = /^(code|state|link|token|access_token|refresh_token|signature|secret)$/i;
 
+/** The calendar feed route (routes/calendar-feed.ts). Its one path segment is the feed token, so the whole segment is logged as [redacted]. */
+const CALENDAR_FEED_PATH = /^\/calendar\/[^/]+$/;
+
 /**
  * The URL as it may be logged. Query strings are dropped for /auth/github/callback and
- * /auth/github/login, so an OAuth code never reaches the log.
+ * /auth/github/login, so an OAuth code never reaches the log. A calendar feed's token is replaced in the path.
  */
 export function redactUrl(url: string): string {
   const q = url.indexOf("?");
   const path = q === -1 ? url : url.slice(0, q);
+  if (CALENDAR_FEED_PATH.test(path)) return "/calendar/[redacted]";
   if (q === -1) return path;
   if (DROP_QUERY_PATHS.has(path)) return path;
   const params = new URLSearchParams(url.slice(q + 1));

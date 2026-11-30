@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/client";
 import { IntakeCheckError, type IntakeField, type IntakeTemplateView } from "../../api/intake";
 import {
@@ -6,6 +6,7 @@ import {
   errorTexts,
   initialAnswers,
   issueHref,
+  newRequestId,
   serverFieldErrors,
   skippedNotes,
   toSubmitBody,
@@ -186,5 +187,28 @@ describe("skippedNotes", () => {
       "These labels do not exist in this repository, so they were not added: triage, bug.",
       "These projects could not be found, so the request was not added to them: acme/3.",
     ]);
+  });
+});
+
+describe("newRequestId", () => {
+  const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("is a UUID where the browser provides one", () => {
+    const id = newRequestId();
+    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    expect(newRequestId()).not.toBe(id);
+  });
+
+  it("falls back to a time-based id that the server accepts when randomUUID is not available", () => {
+    vi.stubGlobal("crypto", {});
+    const first = newRequestId();
+    const second = newRequestId();
+    expect(first).toMatch(REQUEST_ID);
+    expect(second).toMatch(REQUEST_ID);
+    expect(second).not.toBe(first);
   });
 });

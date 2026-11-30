@@ -13,6 +13,7 @@ import type { LiveFeed } from "./live-feed";
 import type { GitHubPort } from "./ports";
 import { apiRoutes } from "./routes/api/index";
 import { authRoutes, sessionHook, type TrackerSignInClients } from "./routes/auth";
+import { calendarFeedRoutes } from "./routes/calendar-feed";
 import { trackerWebhookRoutes } from "./routes/tracker-webhooks";
 import { webhookRoutes } from "./routes/webhooks";
 
@@ -94,6 +95,8 @@ export async function buildApp(deps: AppDeps) {
   app.get("/healthz", async () => ({ ok: true }));
   await app.register(webhookRoutes, { secret: deps.webhookSecret, processor: deps.processor });
   await app.register(trackerWebhookRoutes, { tracker: deps.tracker ?? null });
+  // The public calendar feed (no session). Registered before the SPA not-found handler, so it wins.
+  await app.register(calendarFeedRoutes, { store: deps.store, github: deps.github });
   await app.register(authRoutes, {
     store: deps.store,
     github: deps.github,
@@ -113,6 +116,7 @@ export async function buildApp(deps: AppDeps) {
     limits: deps.apiLimits,
     repoGates: deps.repoGates,
     tracker: deps.tracker ?? null,
+    publicUrl: deps.publicUrl,
   });
 
   // In production the server also serves the built web app.

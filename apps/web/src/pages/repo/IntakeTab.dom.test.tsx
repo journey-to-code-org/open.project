@@ -67,6 +67,8 @@ const PRIVATE_REPO: RepoWithPolicy = {
 const PUBLIC_REPO: RepoWithPolicy = { ...PRIVATE_REPO, visibility: "PUBLIC" };
 
 const CREATED = { number: 42, url: "https://github.com/acme/app/issues/42", skipped: { labels: [], projects: [] } };
+/** Where a send of the Bug report form is kept until its outcome is known. */
+const STORED = "open-project:intake:acme/app/bug";
 
 beforeEach(() => {
   vi.mocked(listIntake).mockResolvedValue(LIST);
@@ -74,6 +76,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   resetIntakeSessions();
+  sessionStorage.clear();
   vi.resetAllMocks();
 });
 
@@ -253,6 +256,127 @@ describe("IntakeTab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Start\s*Bug report$/ }));
     expect(screen.queryByText("Request created")).toBeNull();
+  });
+
+  it("a send that was never answered is restored when the form opens again, and the next submit sends its request id", async () => {
+    sessionStorage.setItem(
+      STORED,
+      JSON.stringify({
+        requestId: "req-restore-01",
+        title: "Crash on save",
+        answers: { summary: "Save fails", details: "Steps:", area: "Web", checks: ["I searched"] },
+      }),
+    );
+    vi.mocked(submitIntake).mockResolvedValueOnce(CREATED);
+    render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    expect((screen.getByLabelText("Title (required)") as HTMLInputElement).value).toBe("Crash on save");
+    expect((screen.getByLabelText("Summary (required)") as HTMLInputElement).value).toBe("Save fails");
+    expect((screen.getByRole("combobox", { name: "Area (required)" }) as HTMLSelectElement).value).toBe("Web");
+    expect((screen.getByRole("checkbox", { name: "I searched (required)" }) as HTMLInputElement).checked).toBe(true);
+    // The notice is a status element; the form's own live region is one too, so the notice is found by its words.
+    expect(screen.getByText(/This request was being sent when the page was last open/).getAttribute("role")).toBe("status");
+    submitForm();
+    await screen.findByText("Request created");
+    expect(submitIntake).toHaveBeenCalledWith(
+      "acme",
+      "app",
+      "bug",
+      expect.objectContaining({ requestId: "req-restore-01", title: "Crash on save" }),
+    );
+    expect(screen.queryByText(/This request was being sent/)).toBeNull();
+  });
+
+  it("Submit another removes the stored request, so a reload shows no notice, and the next request gets a new id", async () => {
+    vi.mocked(submitIntake).mockResolvedValue(CREATED);
+    const first = render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    fillValid();
+    submitForm();
+    await screen.findByText("Request created");
+    // A record left behind by some other path: Submit another must remove it too.
+    sessionStorage.setItem(STORED, JSON.stringify({ requestId: "req-leftover-1", title: "Old", answers: {} }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit another" }));
+    expect(sessionStorage.getItem(STORED)).toBeNull();
+    first.unmount();
+
+    render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    expect(screen.queryByText(/This request was being sent/)).toBeNull();
+    expect((screen.getByLabelText("Title (required)") as HTMLInputElement).value).toBe("");
+    fillValid();
+    submitForm();
+    await screen.findByText("Request created");
+    const ids = vi.mocked(submitIntake).mock.calls.map((call) => call[3].requestId);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toEqual(expect.any(String));
+    expect(ids[1]).not.toBe(ids[0]);
+  });
+
+  it("a network failure keeps the stored request, and the retry sends the same request id", async () => {
+    vi.mocked(submitIntake).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce(CREATED);
+    render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    fillValid();
+    submitForm();
+    await screen.findByText("Failed to fetch");
+    const kept = JSON.parse(sessionStorage.getItem(STORED) ?? "null") as { requestId: string; title: string } | null;
+    expect(kept).toMatchObject({ title: "Crash on save" });
+    submitForm();
+    await screen.findByText("Request created");
+    const ids = vi.mocked(submitIntake).mock.calls.map((call) => call[3].requestId);
+    expect(ids).toHaveLength(2);
+    expect(ids[1]).toBe(ids[0]);
+    expect(kept?.requestId).toBe(ids[0]);
+    expect(sessionStorage.getItem(STORED)).toBeNull();
+  });
+
+  it("a 400 removes the stored request", async () => {
+    vi.mocked(submitIntake).mockRejectedValueOnce(new IntakeCheckError("Check the highlighted fields.", { summary: "Use a shorter summary." }));
+    render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    fillValid();
+    submitForm();
+    await screen.findByRole("alert");
+    expect(sessionStorage.getItem(STORED)).toBeNull();
+  });
+
+  it("the visibility confirmation is sent with the same request id as the first submit", async () => {
+    vi.mocked(submitIntake)
+      .mockRejectedValueOnce(new ApiError(422, "This repository is public.", { error: "This repository is public.", gate: "visibility" }))
+      .mockResolvedValueOnce(CREATED);
+    render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    fillValid();
+    submitForm();
+    await screen.findByRole("note");
+    fireEvent.click(screen.getByRole("button", { name: "Confirm and create public request" }));
+    await screen.findByText("Request created");
+    const ids = vi.mocked(submitIntake).mock.calls.map((call) => call[3].requestId);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toEqual(expect.any(String));
+    expect(ids[1]).toBe(ids[0]);
+  });
+
+  it("a browser that refuses sessionStorage still sends the request", async () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+    });
+    const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("Access is denied for this document.", "SecurityError");
+    });
+    try {
+      vi.mocked(submitIntake).mockResolvedValue(CREATED);
+      render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+      await openBugForm();
+      fillValid();
+      submitForm();
+      await screen.findByText("Request created");
+      expect(submitIntake).toHaveBeenCalledTimes(1);
+    } finally {
+      setItem.mockRestore();
+      getItem.mockRestore();
+    }
   });
 
   it("Back returns to the list of request forms", async () => {

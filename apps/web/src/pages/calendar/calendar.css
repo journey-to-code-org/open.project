@@ -1,0 +1,163 @@
+/* Calendar feed page. Colours come from the tokens in styles.css, so light and dark themes both apply. Checked at 360px wide. */
+
+.calendar-page {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+  max-width: 40rem;
+}
+
+.calendar-page [tabindex="-1"]:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.calendar-page h2 {
+  margin: 0 0 0.75rem;
+  font-size: 18px;
+}
+
+.calendar-intro {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.calendar-section {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.calendar-form {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.calendar-form input,
+.calendar-form textarea {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.calendar-form textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92rem;
+}
+
+.calendar-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.calendar-alert {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--err);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--err);
+  overflow-wrap: anywhere;
+}
+
+.calendar-alert p {
+  margin: 0;
+}
+
+.calendar-created {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--ok-bg);
+  overflow-wrap: anywhere;
+}
+
+.calendar-created p {
+  margin: 0;
+}
+
+.calendar-url-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.calendar-url-row .calendar-url {
+  flex: 1 1 14rem;
+  min-width: 0;
+  width: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9rem;
+}
+
+.calendar-note {
+  color: var(--muted);
+}
+
+.calendar-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.calendar-feed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+
+.calendar-feed-text {
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+
+.calendar-feed-label {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.calendar-feed-text p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.calendar-feed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.calendar-feed > .calendar-edit {
+  flex: 1 1 100%;
+  max-width: 100%;
+}
+
+@media (max-width: 420px) {
+  .calendar-feed-actions {
+    width: 100%;
+  }
+
+  .calendar-feed-actions .button {
+    flex: 1 1 auto;
+  }
+}

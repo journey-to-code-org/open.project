@@ -93,7 +93,7 @@ function fakeGateways(setup: Setup = {}) {
   };
 }
 
-async function start(gateways: ReturnType<typeof fakeGateways>) {
+async function start(gateways: ReturnType<typeof fakeGateways>, sessionTtlMs = 60_000) {
   const store = new MemoryStore();
   const forUser = vi.fn(async () => gateways as unknown as ActingGateways);
   const app = await buildApp({
@@ -106,7 +106,7 @@ async function start(gateways: ReturnType<typeof fakeGateways>) {
     webUrl: "http://web",
     publicUrl: "http://api",
   });
-  const sid = await store.createSession(USER, 60_000);
+  const sid = await store.createSession(USER, sessionTtlMs);
   const cookie = `op_sid=${encodeURIComponent(app.signCookie(sid))}`;
   return {
     app,
@@ -114,6 +114,12 @@ async function start(gateways: ReturnType<typeof fakeGateways>) {
     get: (url: string) => app.inject({ method: "GET", url, headers: { cookie } }),
     post: (url: string, payload: unknown) =>
       app.inject({ method: "POST", url, headers: { cookie, "content-type": "application/json" }, payload: JSON.stringify(payload) }),
+    /** A POST signed in as another person, for the request id rule that keys each id to its person. */
+    postAs: async (githubId: number, url: string, payload: unknown) => {
+      const other = await store.createSession(githubId, sessionTtlMs);
+      const otherCookie = `op_sid=${encodeURIComponent(app.signCookie(other))}`;
+      return app.inject({ method: "POST", url, headers: { cookie: otherCookie, "content-type": "application/json" }, payload: JSON.stringify(payload) });
+    },
   };
 }
 
@@ -160,6 +166,8 @@ describe("GET /api/repos/:owner/:repo/intake", () => {
 
 describe("POST /api/repos/:owner/:repo/intake/:slug", () => {
   const expectedBody = renderIntakeBody(parseIntakeTemplate("request", FORM), ANSWERS);
+  const REQUEST_ID = "req-7f3a9c10";
+  const SUBMIT_URL = `${BASE}/intake/request`;
 
   it("creates the issue as the signed-in person, with the title prefix, the rendered body, and the labels and boards that resolve", async () => {
     const gateways = fakeGateways({
@@ -295,6 +303,125 @@ describe("POST /api/repos/:owner/:repo/intake/:slug", () => {
     const failed = await postLimited(`${BASE}/intake/request`, SUBMIT);
     expect(failed.statusCode).toBe(429);
     expect(limited.issues.create).not.toHaveBeenCalled();
+  });
+
+  it("with one request id, two posts create one issue and both answer with its number", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+    const { post } = await start(gateways);
+    const first = await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID });
+    const second = await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID });
+    expect(first.statusCode).toBe(201);
+    expect(second.statusCode).toBe(201);
+    expect(second.json()).toEqual(first.json());
+    expect(second.json()).toMatchObject({ number: 41, url: ISSUE_URL });
+    expect(gateways.issues.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("with one request id, two posts sent at the same time create one issue", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+    const { post } = await start(gateways);
+    const [first, second] = await Promise.all([post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID }), post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID })]);
+    expect([first.statusCode, second.statusCode]).toEqual([201, 201]);
+    expect(second.json()).toEqual(first.json());
+    expect(gateways.issues.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers 409 when a request id is reused for a different request, and creates nothing", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+    const { post } = await start(gateways);
+    const first = await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID });
+    expect(first.statusCode).toBe(201);
+    const other = await post(SUBMIT_URL, { ...SUBMIT, title: "Fix the footer", requestId: REQUEST_ID });
+    expect(other.statusCode).toBe(409);
+    expect(other.json()).toEqual({ error: "This request id was already used for a different request." });
+    expect(gateways.issues.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("forgets a request id whose create failed, so the same id creates on the next post", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+    gateways.issues.create.mockRejectedValueOnce(new GitHubRequestError(502, "GitHub is down"));
+    const { post } = await start(gateways);
+    const failed = await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID });
+    expect(failed.statusCode).toBe(502);
+    expect(failed.json()).toEqual({ error: "GitHub is unavailable" });
+    const retried = await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID });
+    expect(retried.statusCode).toBe(201);
+    expect(retried.json()).toMatchObject({ number: 41 });
+    expect(gateways.issues.create).toHaveBeenCalledTimes(2);
+  });
+
+  it("without a request id, two posts create two issues", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+    const { post } = await start(gateways);
+    expect((await post(SUBMIT_URL, SUBMIT)).statusCode).toBe(201);
+    expect((await post(SUBMIT_URL, SUBMIT)).statusCode).toBe(201);
+    expect(gateways.issues.create).toHaveBeenCalledTimes(2);
+  });
+
+  it("a 400 with a request id stores nothing, so a valid post with the same id creates", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+    const { post } = await start(gateways);
+    const refused = await post(SUBMIT_URL, { title: "   ", answers: SUBMIT.answers, requestId: REQUEST_ID });
+    expect(refused.statusCode).toBe(400);
+    expect(gateways.issues.create).not.toHaveBeenCalled();
+    const created = await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID });
+    expect(created.statusCode).toBe(201);
+    expect(gateways.issues.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("a 422 visibility gate with a request id stores nothing, so the confirmed post with the same id creates", async () => {
+    const gateways = fakeGateways({ repo: { visibility: "PUBLIC" }, forms: [{ slug: "request", text: FORM }] });
+    const { post } = await start(gateways);
+    expect((await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID })).statusCode).toBe(422);
+    const confirmed = await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID, visibilityConfirm: "PUBLIC" });
+    expect(confirmed.statusCode).toBe(201);
+    expect(gateways.issues.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats a differently cased URL as the same repository for a request id, so the id creates once", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+    const { post } = await start(gateways);
+    const first = await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID });
+    const second = await post(`/api/repos/Acme/Widgets/intake/request`, { ...SUBMIT, requestId: REQUEST_ID });
+    expect(second.statusCode).toBe(201);
+    expect(second.json()).toEqual(first.json());
+    expect(gateways.issues.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("keys a request id to the signed-in person, so another person's post with the same id creates", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+    const { post, postAs } = await start(gateways);
+    expect((await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID })).statusCode).toBe(201);
+    expect((await postAs(8, SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID })).statusCode).toBe(201);
+    expect(gateways.issues.create).toHaveBeenCalledTimes(2);
+  });
+
+  it("forgets a request id after 24 hours, so the same id creates again", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+      const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+      const { post } = await start(gateways, 48 * 60 * 60 * 1000);
+      expect((await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID })).statusCode).toBe(201);
+      vi.setSystemTime(new Date("2026-01-01T23:59:00Z"));
+      expect((await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID })).statusCode).toBe(201);
+      expect(gateways.issues.create).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(new Date("2026-01-02T00:00:01Z"));
+      expect((await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID })).statusCode).toBe(201);
+      expect(gateways.issues.create).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses a request id that is too short, too long, or has other characters, from the schema", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+    const { post } = await start(gateways);
+    for (const requestId of ["short", "x".repeat(65), "has space!!"]) {
+      const res = await post(SUBMIT_URL, { ...SUBMIT, requestId });
+      expect(res.statusCode, requestId).toBe(400);
+    }
+    expect(gateways.issues.create).not.toHaveBeenCalled();
   });
 
   it("refuses a body with an unknown key, or a visibilityConfirm other than PUBLIC, from the schema", async () => {

@@ -18,6 +18,12 @@ describe("redactUrl", () => {
   it("leaves a path without a query string alone", () => {
     expect(redactUrl("/healthz")).toBe("/healthz");
   });
+
+  it("replaces the calendar feed token in the path, with or without a query string", () => {
+    expect(redactUrl("/calendar/SECRET-FEED-TOKEN.ics")).toBe("/calendar/[redacted]");
+    expect(redactUrl("/calendar/SECRET-FEED-TOKEN.ics?x=1")).toBe("/calendar/[redacted]");
+    expect(redactUrl("/calendar/SECRET-FEED-TOKEN.ics")).not.toContain("SECRET-FEED-TOKEN");
+  });
 });
 
 describe("log redaction paths", () => {

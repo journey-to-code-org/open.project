@@ -103,9 +103,10 @@ in GitHub's order, can be used, and the other is listed as skipped. Give the two
   the server checks the confirmation itself ([privacy rule 6](privacy-and-visibility.md)).
 - After a request is created, the client gets a link to the new issue. Labels or boards that could not be
   used are listed in plain words. The issue is still created.
-- If the person leaves the form while a request is being created, the request is still made. When they come back,
-  the form shows the outcome and cannot be sent a second time while the first create runs. A page reload is not
-  covered: the request may still have been made, so check the repository's issues before sending it again.
+- Each request carries an id that the form keeps until the answer is known. If the person leaves the form, reloads
+  the page, or the connection drops before an answer, sending again uses the same id, so the request is created at
+  most once. The server remembers each id for 24 hours. A restart of the server inside that window could allow a second
+  issue, so check the repository's issues if a request seems to have been lost.
 
 ## Rules
 

@@ -71,6 +71,11 @@ function navItems(route: Route): NavItem[] {
       href: sprint,
       current: route.name === "project" && (route.view === "sprint" || route.view === "analytics"),
     },
+    {
+      label: "Calendar feed",
+      href: formatRoute({ name: "calendar" }),
+      current: route.name === "calendar",
+    },
   ];
 }
 

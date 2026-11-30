@@ -97,6 +97,21 @@ const submitBody = {
   },
 } as const;
 
+/**
+ * A stable JSON form of a request's content: object keys sorted, strings trimmed, arrays kept in the order given. Two posts
+ * with the same content give the same text, whatever order their keys arrived in.
+ */
+function canonical(value: unknown): unknown {
+  if (typeof value === "string") return value.trim();
+  if (Array.isArray(value)) return value.map(canonical);
+  if (typeof value === "object" && value !== null) {
+    const record = value as Record<string, unknown>;
+    // fromEntries defines each key as an own property, so a key such as "__proto__" stays part of the text.
+    return Object.fromEntries(Object.keys(record).sort().map((key) => [key, canonical(record[key])]));
+  }
+  return value;
+}
+
 export async function intakeRoutes(app: FastifyInstance, opts: ApiOptions) {
   const gw = (githubId: number | null) => actingFor(opts, githubId);
 
@@ -197,9 +212,10 @@ export async function intakeRoutes(app: FastifyInstance, opts: ApiOptions) {
 
       // One request id makes at most one issue. The key includes the signed-in person, so one person's id means nothing to
       // another, and the repository's node id, so a differently cased URL is the same repository. The checks above ran first,
-      // so a refused request stores nothing.
+      // so a refused request stores nothing. The fingerprint is the request itself (the form, the trimmed title and the answers),
+      // not the issue rendered from the form, so a label or title prefix edited between two attempts does not make a retry a 409.
       const key = `${req.githubId}:${repo.id}:${requestId}`;
-      const fingerprint = JSON.stringify([req.params.slug, check.title, check.body]);
+      const fingerprint = JSON.stringify([req.params.slug, req.body.title.trim(), canonical(req.body.answers)]);
       const known = remembered.get(key);
       if (known) {
         if (known.fingerprint !== fingerprint) {

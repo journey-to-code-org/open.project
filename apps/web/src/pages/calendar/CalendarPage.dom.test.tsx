@@ -66,6 +66,8 @@ describe("CalendarPage", () => {
     vi.mocked(createCalendarFeed).mockResolvedValue({ feed: PHONE, url: URL });
     render(<CalendarPage />);
     await rowFor("Work");
+    // The page reads the list again after a create, so the server's list is what it shows.
+    vi.mocked(listCalendarFeeds).mockResolvedValueOnce({ feeds: [WORK, HOME, PHONE] });
     fillCreate("Phone", "acme/app\n");
     submitCreate();
 
@@ -104,6 +106,8 @@ describe("CalendarPage", () => {
     fillCreate("Phone", "acme/app");
     submitCreate();
     await screen.findByRole("status");
+    // The status region takes focus after it mounts. Wait for that first, so Copy's focus is not overwritten by it.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("status")));
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     await screen.findByText("Select the link and copy it.");
     expect(document.activeElement).toBe(screen.getByDisplayValue(URL));
@@ -211,7 +215,7 @@ describe("CalendarPage", () => {
     render(<CalendarPage />);
     const row = await rowFor("Home");
     fireEvent.click(within(row).getByRole("button", { name: /^Revoke/ }));
-    fireEvent.click(within(row).getByRole("button", { name: "Confirm revoke" }));
+    fireEvent.click(within(row).getByRole("button", { name: /^Confirm revoke/ }));
 
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Home" })).toBeNull());
     expect(revokeCalendarFeed).toHaveBeenCalledWith("CF_2");
@@ -222,7 +226,7 @@ describe("CalendarPage", () => {
     render(<CalendarPage />);
     const row = await rowFor("Home");
     fireEvent.click(within(row).getByRole("button", { name: /^Revoke/ }));
-    fireEvent.click(within(row).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(within(row).getByRole("button", { name: /^Cancel/ }));
     const back = within(await rowFor("Home")).getByRole("button", { name: /^Revoke/ });
     await waitFor(() => expect(document.activeElement).toBe(back));
     expect(revokeCalendarFeed).not.toHaveBeenCalled();
@@ -233,10 +237,138 @@ describe("CalendarPage", () => {
     render(<CalendarPage />);
     const row = await rowFor("Home");
     fireEvent.click(within(row).getByRole("button", { name: /^Revoke/ }));
-    fireEvent.click(within(row).getByRole("button", { name: "Confirm revoke" }));
+    fireEvent.click(within(row).getByRole("button", { name: /^Confirm revoke/ }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("The feed could not be revoked.");
     await rowFor("Home");
+  });
+
+  it("a failed first load shows the error with Try again, and a successful retry shows the list", async () => {
+    vi.mocked(listCalendarFeeds).mockRejectedValueOnce(new ApiError(500, "The feeds could not be loaded."));
+    render(<CalendarPage />);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("The feeds could not be loaded.");
+    expect(screen.queryByRole("list")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await rowFor("Work");
+    await rowFor("Home");
+    expect(listCalendarFeeds).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("a successful create clears an earlier list error and shows the list the server returns", async () => {
+    vi.mocked(listCalendarFeeds).mockRejectedValueOnce(new ApiError(500, "The feeds could not be loaded."));
+    vi.mocked(createCalendarFeed).mockResolvedValue({ feed: PHONE, url: URL });
+    render(<CalendarPage />);
+    await screen.findByRole("alert");
+    vi.mocked(listCalendarFeeds).mockResolvedValueOnce({ feeds: [WORK, HOME, PHONE] });
+    fillCreate("Phone", "acme/app");
+    submitCreate();
+
+    await rowFor("Phone");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("a create reads the list again, and shows the server's list rather than the old one with the new feed added", async () => {
+    vi.mocked(createCalendarFeed).mockResolvedValue({ feed: PHONE, url: URL });
+    render(<CalendarPage />);
+    await rowFor("Work");
+    // The server's answer puts Phone first and has no Home, so the page must show that list as it is.
+    vi.mocked(listCalendarFeeds).mockResolvedValueOnce({ feeds: [PHONE, WORK] });
+    fillCreate("Phone", "acme/app");
+    submitCreate();
+
+    await rowFor("Phone");
+    expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Phone", "Work"]);
+    expect(listCalendarFeeds).toHaveBeenCalledTimes(2);
+  });
+
+  it("a revoke that finds the feed already gone says so, and reads the list again so its row goes", async () => {
+    vi.mocked(revokeCalendarFeed).mockRejectedValue(new ApiError(404, "Not found"));
+    render(<CalendarPage />);
+    const row = await rowFor("Home");
+    vi.mocked(listCalendarFeeds).mockResolvedValueOnce({ feeds: [WORK] });
+    fireEvent.click(within(row).getByRole("button", { name: /^Revoke/ }));
+    fireEvent.click(within(row).getByRole("button", { name: /^Confirm revoke/ }));
+
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Home" })).toBeNull());
+    expect(screen.getByRole("alert").textContent).toBe("That feed was already revoked.");
+    expect(listCalendarFeeds).toHaveBeenCalledTimes(2);
+    expect(revokeCalendarFeed).toHaveBeenCalledWith("CF_2");
+  });
+
+  it("an edit that finds the feed gone shows that it no longer exists, and reads the list again", async () => {
+    vi.mocked(updateCalendarFeed).mockRejectedValue(new ApiError(404, "Not found"));
+    render(<CalendarPage />);
+    const row = await rowFor("Work");
+    vi.mocked(listCalendarFeeds).mockResolvedValueOnce({ feeds: [HOME] });
+    fireEvent.click(within(row).getByRole("button", { name: /^Edit/ }));
+    fireEvent.click(within(row).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Work" })).toBeNull());
+    expect(screen.getByRole("alert").textContent).toBe("This feed no longer exists.");
+    expect(listCalendarFeeds).toHaveBeenCalledTimes(2);
+  });
+
+  it("the created-link notice clears when its feed is revoked, and stays when another feed is revoked", async () => {
+    vi.mocked(createCalendarFeed).mockResolvedValue({ feed: PHONE, url: URL });
+    vi.mocked(revokeCalendarFeed).mockResolvedValue(undefined);
+    render(<CalendarPage />);
+    await rowFor("Work");
+    vi.mocked(listCalendarFeeds).mockResolvedValueOnce({ feeds: [WORK, HOME, PHONE] });
+    fillCreate("Phone", "acme/app");
+    submitCreate();
+    await screen.findByRole("status");
+    await rowFor("Phone");
+
+    fireEvent.click(within(await rowFor("Home")).getByRole("button", { name: /^Revoke/ }));
+    fireEvent.click(within(await rowFor("Home")).getByRole("button", { name: /^Confirm revoke/ }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Home" })).toBeNull());
+    expect(screen.getByRole("status").textContent).toContain("Calendar feed created.");
+
+    fireEvent.click(within(await rowFor("Phone")).getByRole("button", { name: /^Revoke/ }));
+    fireEvent.click(within(await rowFor("Phone")).getByRole("button", { name: /^Confirm revoke/ }));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    expect(screen.queryByDisplayValue(URL)).toBeNull();
+    expect(revokeCalendarFeed).toHaveBeenLastCalledWith("CF_3");
+  });
+
+  it("Confirm revoke and Cancel name the feed, as Edit and Revoke do", async () => {
+    render(<CalendarPage />);
+    const row = await rowFor("Home");
+    fireEvent.click(within(row).getByRole("button", { name: /^Revoke/ }));
+    // The label is in a visually hidden span after the text, as on Edit and Revoke. jsdom joins the span's text without its
+    // leading space, so the pattern allows any run of characters between the words.
+    expect(within(row).getByRole("button", { name: /^Confirm revoke.*Home$/ })).toBeTruthy();
+    expect(within(row).getByRole("button", { name: /^Cancel.*Home$/ })).toBeTruthy();
+  });
+
+  it("a repeated error is announced again: focus returns to it when the same message comes back", async () => {
+    render(<CalendarPage />);
+    await rowFor("Work");
+    submitCreate();
+    const first = await screen.findByRole("alert");
+    await waitFor(() => expect(document.activeElement).toBe(first));
+
+    (screen.getByLabelText("Label (required)") as HTMLInputElement).focus();
+    expect(document.activeElement).not.toBe(first);
+    submitCreate();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("alert")));
+    expect(screen.getByRole("alert").textContent).toContain("Enter a label");
+  });
+
+  it("an 80-emoji label is sent, and the label field has no maxlength to cut it short", async () => {
+    vi.mocked(createCalendarFeed).mockResolvedValue({ feed: PHONE, url: URL });
+    render(<CalendarPage />);
+    await rowFor("Work");
+    const label = "\u{1F600}".repeat(80);
+    fillCreate(label, "acme/app");
+    expect(screen.getByLabelText("Label (required)").hasAttribute("maxlength")).toBe(false);
+    submitCreate();
+    await waitFor(() => expect(createCalendarFeed).toHaveBeenCalledWith({ label, repos: ["acme/app"], boards: [] }));
   });
 
   it("has no axe violations with feeds in the list", async () => {

@@ -274,8 +274,10 @@ describe("IntakeTab", () => {
     expect((screen.getByLabelText("Summary (required)") as HTMLInputElement).value).toBe("Save fails");
     expect((screen.getByRole("combobox", { name: "Area (required)" }) as HTMLSelectElement).value).toBe("Web");
     expect((screen.getByRole("checkbox", { name: "I searched (required)" }) as HTMLInputElement).checked).toBe(true);
-    // The notice is a status element; the form's own live region is one too, so the notice is found by its words.
-    expect(screen.getByText(/This request was being sent when the page was last open/).getAttribute("role")).toBe("status");
+    // The notice sits inside a status region that was already in the DOM when the notice was added, so screen readers announce it.
+    const region = screen.getByText(/Your last send did not get an answer/).closest("[role='status']");
+    expect(region).not.toBeNull();
+    expect(region?.textContent).toContain("Check the repository's issues before you send it again.");
     submitForm();
     await screen.findByText("Request created");
     expect(submitIntake).toHaveBeenCalledWith(
@@ -284,7 +286,7 @@ describe("IntakeTab", () => {
       "bug",
       expect.objectContaining({ requestId: "req-restore-01", title: "Crash on save" }),
     );
-    expect(screen.queryByText(/This request was being sent/)).toBeNull();
+    expect(screen.queryByText(/Your last send did not get an answer/)).toBeNull();
   });
 
   it("Submit another removes the stored request, so a reload shows no notice, and the next request gets a new id", async () => {
@@ -302,7 +304,7 @@ describe("IntakeTab", () => {
 
     render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
     await openBugForm();
-    expect(screen.queryByText(/This request was being sent/)).toBeNull();
+    expect(screen.queryByText(/Your last send did not get an answer/)).toBeNull();
     expect((screen.getByLabelText("Title (required)") as HTMLInputElement).value).toBe("");
     fillValid();
     submitForm();
@@ -329,6 +331,52 @@ describe("IntakeTab", () => {
     expect(ids[1]).toBe(ids[0]);
     expect(kept?.requestId).toBe(ids[0]);
     expect(sessionStorage.getItem(STORED)).toBeNull();
+  });
+
+  it("an edit after a network failure is kept, so the reopened form shows it, and the retry keeps the first request id", async () => {
+    vi.mocked(submitIntake).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce(CREATED);
+    const first = render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    fillValid();
+    submitForm();
+    await screen.findByText("Failed to fetch");
+    fireEvent.change(screen.getByLabelText("Summary (required)"), { target: { value: "Save fails badly" } });
+    fireEvent.change(screen.getByLabelText("Title (required)"), { target: { value: "Crash on save, twice" } });
+    first.unmount();
+
+    render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    expect((screen.getByLabelText("Title (required)") as HTMLInputElement).value).toBe("Crash on save, twice");
+    expect((screen.getByLabelText("Summary (required)") as HTMLInputElement).value).toBe("Save fails badly");
+    submitForm();
+    await screen.findByText("Request created");
+    const sent = vi.mocked(submitIntake).mock.calls.map((call) => call[3]);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]?.requestId).toBe(sent[0]?.requestId);
+    expect(sent[1]).toMatchObject({ title: "Crash on save, twice", answers: { summary: "Save fails badly" } });
+  });
+
+  it("a 409 shows the server's message and keeps the typed content, and the next submit is a new request with the same answers", async () => {
+    const message = "This request id was already used for a different request.";
+    vi.mocked(submitIntake)
+      .mockRejectedValueOnce(new ApiError(409, message, { error: message }))
+      .mockResolvedValueOnce(CREATED);
+    render(<IntakeTab owner="acme" repo="app" info={PRIVATE_REPO} />);
+    await openBugForm();
+    fillValid();
+    submitForm();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(message);
+    expect((screen.getByLabelText("Title (required)") as HTMLInputElement).value).toBe("Crash on save");
+    expect((screen.getByLabelText("Summary (required)") as HTMLInputElement).value).toBe("Save fails");
+    submitForm();
+    await screen.findByText("Request created");
+    const sent = vi.mocked(submitIntake).mock.calls.map((call) => call[3]);
+    expect(sent).toHaveLength(2);
+    const [first, second] = sent;
+    expect(second?.requestId).toEqual(expect.any(String));
+    expect(second?.requestId).not.toBe(first?.requestId);
+    expect({ ...second, requestId: undefined }).toEqual({ ...first, requestId: undefined });
   });
 
   it("a 400 removes the stored request", async () => {

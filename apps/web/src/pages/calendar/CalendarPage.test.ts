@@ -4,6 +4,7 @@ import { formatRoute, parseRoute } from "../../router";
 import {
   BOARD_MESSAGE,
   FEED_LIMIT_MESSAGE,
+  LABEL_TEXT_MESSAGE,
   REPO_MESSAGE,
   SOURCES_MESSAGE,
   countOf,
@@ -48,27 +49,48 @@ describe("parseSourceLines", () => {
 });
 
 describe("isRepoRef and isBoardRef", () => {
-  it.each([["acme/app"], ["journey-to-code-org/open.project"], ["a/b_c.d-e"]])("accepts the repository reference %s", (ref) => {
-    expect(isRepoRef(ref)).toBe(true);
+  // The server's shapes: owner and name are letters, digits, "_", "." and "-", and "." and ".." are not names.
+  it.each([["acme/app"], ["journey-to-code-org/open.project"], ["a/b_c.d-e"], ["-acme/app"], ["acme/..."]])(
+    "accepts the repository reference %s",
+    (ref) => {
+      expect(isRepoRef(ref)).toBe(true);
+    },
+  );
+
+  it("has no length limit on an owner or a repository name", () => {
+    expect(isRepoRef("acme/" + "x".repeat(200))).toBe(true);
+    expect(isRepoRef("x".repeat(200) + "/app")).toBe(true);
   });
 
-  it.each([["acme"], ["acme/app/extra"], ["/app"], ["acme/"], ["-acme/app"], ["acme/."], ["acme/.."], ["acme/ap p"], ["acme/" + "x".repeat(101)]])(
+  it.each([["acme"], ["acme/app/extra"], ["/app"], ["acme/"], ["acme/."], ["acme/.."], ["./app"], ["../app"], ["acme/ap p"], ["acme/app?x"]])(
     "refuses the repository reference %s",
     (ref) => {
       expect(isRepoRef(ref)).toBe(false);
     },
   );
 
-  it.each([["acme/3"], ["acme/12"], ["acme/2147483647"]])("accepts the board reference %s", (ref) => {
-    expect(isBoardRef(ref)).toBe(true);
-  });
-
-  it.each([["acme"], ["acme/0"], ["acme/03"], ["acme/x"], ["acme/2147483648"], ["acme/1/2"], ["-acme/3"]])(
-    "refuses the board reference %s",
+  it.each([["acme/3"], ["acme/12"], ["acme/2147483647"], ["acme/2147483648"], ["acme/9007199254740991"], ["-acme/3"]])(
+    "accepts the board reference %s",
     (ref) => {
-      expect(isBoardRef(ref)).toBe(false);
+      expect(isBoardRef(ref)).toBe(true);
     },
   );
+
+  it.each([
+    ["acme"],
+    ["acme/0"],
+    ["acme/03"],
+    ["acme/x"],
+    ["acme/9007199254740992"],
+    ["acme/1/2"],
+    ["acme/-1"],
+    ["acme/1.5"],
+    ["acme/"],
+    ["./3"],
+    ["../3"],
+  ])("refuses the board reference %s", (ref) => {
+    expect(isBoardRef(ref)).toBe(false);
+  });
 });
 
 describe("feedErrors", () => {
@@ -89,6 +111,21 @@ describe("feedErrors", () => {
       label: "Use at most 80 characters for the label",
     });
     expect(feedErrors({ label: `  ${"x".repeat(80)}  `, repos: "acme/app", boards: "" })).toEqual({});
+  });
+
+  it("refuses a label with a control character, since a label is plain text on one line", () => {
+    expect(feedErrors({ label: "Work\nHome", repos: "acme/app", boards: "" })).toEqual({ label: LABEL_TEXT_MESSAGE });
+    expect(feedErrors({ label: "Work\u0007", repos: "acme/app", boards: "" })).toEqual({ label: LABEL_TEXT_MESSAGE });
+    expect(feedErrors({ label: "Work\u007f", repos: "acme/app", boards: "" })).toEqual({ label: LABEL_TEXT_MESSAGE });
+    expect(LABEL_TEXT_MESSAGE).toBe("The label must be plain text on one line");
+  });
+
+  it("counts the label in characters, not UTF-16 code units: 80 emoji are accepted and 81 are refused", () => {
+    const emoji = "\u{1F600}";
+    expect(feedErrors({ label: emoji.repeat(80), repos: "acme/app", boards: "" })).toEqual({});
+    expect(feedErrors({ label: emoji.repeat(81), repos: "acme/app", boards: "" })).toEqual({
+      label: "Use at most 80 characters for the label",
+    });
   });
 
   it("asks for at least one repository or board", () => {

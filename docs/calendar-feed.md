@@ -10,7 +10,8 @@ no comments.
 2. Name the feed, for example "Work".
 3. List the repositories, one `owner/name` per line. List the boards, one `owner/number` per line. A board is a
    GitHub project; its number is in the project's URL.
-4. Create the feed. The link is shown once, so copy it then.
+4. Create the feed. The link is shown once, so copy it then. If you leave the page while a feed is being created, its
+   link cannot be shown again: revoke that feed from the list and create another.
 
 Nothing is included until you name at least one repository or board.
 
@@ -26,7 +27,8 @@ open.project can take that long to appear.
 ## What it contains
 
 - **Milestones:** the open milestones with a due date in each repository you named. Each event has the milestone's
-  title, its due date, and the count of open and closed issues in its description.
+  title, its due date, and the count of open and closed issues in its description. The server reads at most the first
+  50 open milestones of a repository, so a repository with more than that may not show all of its dated milestones.
 - **Iterations:** every iteration field on each board you named, as all-day events from the iteration's start date for
   its length. A board keeps at most its 60 most recent iterations.
 - **Read as you:** GitHub decides what you can see. A repository or board you cannot read contributes nothing.

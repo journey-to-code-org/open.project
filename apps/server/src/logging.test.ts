@@ -21,8 +21,37 @@ describe("redactUrl", () => {
 
   it("replaces the calendar feed token in the path, with or without a query string", () => {
     expect(redactUrl("/calendar/SECRET-FEED-TOKEN.ics")).toBe("/calendar/[redacted]");
-    expect(redactUrl("/calendar/SECRET-FEED-TOKEN.ics?x=1")).toBe("/calendar/[redacted]");
+    expect(redactUrl("/calendar/SECRET-FEED-TOKEN.ics?x=1")).toBe("/calendar/[redacted]?x=1");
     expect(redactUrl("/calendar/SECRET-FEED-TOKEN.ics")).not.toContain("SECRET-FEED-TOKEN");
+  });
+});
+
+describe("redactUrl on the calendar feed, for every URL shape", () => {
+  const TOKEN = "SECRET-FEED-TOKEN-0123456789abcdefgh";
+
+  it.each([
+    ["/calendar/TOKEN.ics", "/calendar/[redacted]"],
+    ["/calendar/TOKEN.ics/", "/calendar/[redacted]"],
+    ["/Calendar/TOKEN.ics", "/calendar/[redacted]"],
+    ["/CALENDAR/TOKEN.ics", "/calendar/[redacted]"],
+    ["//calendar/TOKEN.ics", "//calendar/[redacted]"],
+    ["/calendar//TOKEN.ics", "/calendar/[redacted]"],
+    ["http://open.example/calendar/TOKEN.ics", "http://open.example/calendar/[redacted]"],
+    ["HTTP://OPEN.EXAMPLE:8080/Calendar/TOKEN.ics", "HTTP://OPEN.EXAMPLE:8080/calendar/[redacted]"],
+  ])("redacts the token from %s and keeps the query string", (shape, expected) => {
+    const url = shape.replace("TOKEN", TOKEN);
+    expect(redactUrl(url)).toBe(expected);
+    expect(redactUrl(url)).not.toContain(TOKEN);
+    expect(redactUrl(`${url}?x=1&y=2`)).toBe(`${expected}?x=1&y=2`);
+    expect(redactUrl(`${url}?x=1`)).not.toContain(TOKEN);
+  });
+
+  it("redacts a copy of the token that is repeated in the query string, and a calendar path in a query value", () => {
+    const repeated = redactUrl(`/calendar/${TOKEN}.ics?again=${TOKEN}`);
+    expect(repeated.startsWith("/calendar/[redacted]?again=")).toBe(true);
+    expect(repeated).not.toContain(TOKEN);
+    expect(redactUrl(`/api/x?next=/calendar/${TOKEN}.ics&keep=1`)).not.toContain(TOKEN);
+    expect(redactUrl(`/api/x?next=/calendar/${TOKEN}.ics&keep=1`)).toContain("keep=1");
   });
 });
 

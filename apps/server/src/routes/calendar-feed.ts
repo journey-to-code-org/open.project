@@ -1,5 +1,5 @@
 import { collectCalendarEvents, GitHubRequestError, GraphQLRequestError, renderCalendar } from "@open-project/core";
-import { hashSecret, type Store } from "@open-project/store";
+import { hashSecret, type CalendarFeedSources, type Store } from "@open-project/store";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { TimedCache } from "../github";
 import type { GitHubPort } from "../ports";
@@ -41,6 +41,25 @@ function notFound(reply: FastifyReply) {
 export async function calendarFeedRoutes(app: FastifyInstance, opts: CalendarFeedOptions) {
   // Per app, so a test's cache never outlives the test. Only a successful render is stored.
   const cache = new TimedCache<string>(CALENDAR_CACHE_MS);
+  // The reads in progress, under the same key as the cache.
+  const inFlight = new Map<string, Promise<string>>();
+
+  // Only these routes use this handler. An error the route does not answer (a store or GitHub failure with no status
+  // of its own) is logged and answered as a fixed 500: its message can name a connection string, so it never reaches the body.
+  app.setErrorHandler((err, req, reply) => {
+    // The log gets the error's name and code only: a database or client error message can carry a connection string or a token.
+    const name = err instanceof Error ? err.name : "UnknownError";
+    const code = err instanceof Error ? (err as Error & { code?: unknown }).code : undefined;
+    req.log.error({ errorName: name, errorCode: typeof code === "string" ? code : undefined }, "calendar feed failed");
+    return reply.code(500).send({ error: "Internal error" });
+  });
+
+  /** Reads the feed as its owner and renders it. Throws what GitHub or the gateways throw. */
+  async function renderFeed(githubId: number, label: string, sources: CalendarFeedSources): Promise<string> {
+    const gateways = await opts.github.forUser(githubId);
+    const { events } = await collectCalendarEvents(gateways, sources);
+    return renderCalendar(`open.project: ${label}`, events, new Date());
+  }
 
   app.get<{ Params: { file: string } }>("/calendar/:file", async (req, reply) => {
     const { file } = req.params;
@@ -54,10 +73,21 @@ export async function calendarFeedRoutes(app: FastifyInstance, opts: CalendarFee
     const key = `${feed.id}:${feed.updatedAt}`;
     let body = cache.get(key);
     if (body === undefined) {
+      // Requests for the same feed that miss the cache share one read: the first starts it, the rest await it. It is
+      // removed when it settles, and only a success is cached, so a failure is retried by the next request.
+      let read = inFlight.get(key);
+      if (read === undefined) {
+        // .then and .finally run after the entry is stored, so it is always removed after it is set.
+        read = renderFeed(feed.githubId, feed.label, feed.sources)
+          .then((rendered) => {
+            cache.set(key, rendered);
+            return rendered;
+          })
+          .finally(() => inFlight.delete(key));
+        inFlight.set(key, read);
+      }
       try {
-        const gateways = await opts.github.forUser(feed.githubId);
-        const { events } = await collectCalendarEvents(gateways, feed.sources);
-        body = renderCalendar(`open.project: ${feed.label}`, events, new Date());
+        body = await read;
       } catch (err) {
         if (needsSignIn(err)) return reply.code(503).type(TEXT).send(SIGN_IN_AGAIN);
         if (err instanceof GitHubRequestError || err instanceof GraphQLRequestError) {
@@ -65,7 +95,6 @@ export async function calendarFeedRoutes(app: FastifyInstance, opts: CalendarFee
         }
         throw err;
       }
-      cache.set(key, body);
     }
     return reply
       .code(200)

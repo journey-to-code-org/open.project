@@ -189,7 +189,8 @@ export function resetIntakeSessions(): void {
 /**
  * The request a send was making, kept in sessionStorage from the moment it is sent. A final answer from the server removes it.
  * An unknown outcome (a network error, a 5xx) keeps it, so the next open of the form sends the same request id, and the server
- * creates the issue at most once.
+ * creates the issue at most once. While it is kept, each edit to the form updates its content (never its id), so the next open
+ * shows what the person last typed.
  */
 interface StoredRequest {
   requestId: string;
@@ -474,8 +475,9 @@ function IntakeForm({
     setFormError(null);
     setSubmitting(true);
     const body = toSubmitBody(template, form);
-    // Stored before the send, so a send that is never answered is still there when the form next opens.
-    writeStored(storeKey, { requestId, title: body.title, answers: body.answers });
+    // Stored before the send, so a send that is never answered is still there when the form next opens. It holds the content as
+    // typed, which is what a reopened form shows.
+    writeStored(storeKey, { requestId, title: form.title, answers: form.answers });
     const pending = submitIntake(owner, repo, template.slug, {
       ...body,
       requestId,
@@ -500,6 +502,10 @@ function IntakeForm({
       setRestoredNotice(false);
       setCreated(result);
     } catch (err) {
+      // A final answer ends the stored request, so the notice about it goes too.
+      if (isFinalFailure(err)) setRestoredNotice(false);
+      // A 409 says this id was used for other content, or that issues are off. The next send is a new request; the typed content stays.
+      if (err instanceof ApiError && err.status === 409) setRequestId(newRequestId());
       const fields = serverFieldErrors(err);
       if (fields) setErrors(fields);
       else if (err instanceof ApiError && err.body.gate === "visibility") setVisibilityNeeded(true);
@@ -510,8 +516,15 @@ function IntakeForm({
     }
   }
 
+  /** Applies an edit to the form. While a stored request exists, it takes the content just typed and keeps its id. */
+  function edit(next: IntakeFormState) {
+    setForm(next);
+    const stored = readStored(storeKey);
+    if (stored) writeStored(storeKey, { requestId: stored.requestId, title: next.title, answers: next.answers });
+  }
+
   function setAnswer(id: string, value: string | string[]) {
-    setForm((prev) => ({ ...prev, answers: { ...prev.answers, [id]: value } }));
+    edit({ ...form, answers: { ...form.answers, [id]: value } });
   }
 
   function submitAnother() {
@@ -586,12 +599,18 @@ function IntakeForm({
           void send(visibilityConfirmFor(info.visibility));
         }}
       >
-        <p className="muted">Fields marked (required) must be filled in.</p>
-        {restoredNotice && (
-          <p className="muted" role="status">
-            This request was being sent when the page was last open. Send it again to be sure it exists. It will not be created twice.
-          </p>
-        )}
+        <div>
+          <p className="muted">Fields marked (required) must be filled in.</p>
+          {/* The status region is always in the DOM, so screen readers announce the notice when its text is added to it. The block
+              wrapper keeps the empty region from taking a row of the form's grid. */}
+          <div role="status">
+            {restoredNotice && (
+              <p className="muted">
+                Your last send did not get an answer, so the request may already exist. Check the repository's issues before you send it again.
+              </p>
+            )}
+          </div>
+        </div>
         {summary.length > 0 && (
           <div className="intake-summary" role="alert" tabIndex={-1} ref={summaryRef}>
             <p className="intake-summary-title">Check the highlighted fields.</p>
@@ -616,7 +635,7 @@ function IntakeForm({
               maxLength={TITLE_MAX}
               aria-invalid={titleError ? true : undefined}
               aria-describedby={titleError ? titleErrorId : undefined}
-              onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+              onChange={(e) => edit({ ...form, title: e.target.value })}
             />
           </div>
           {titleError && (

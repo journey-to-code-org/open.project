@@ -1,5 +1,5 @@
 import { GitHubRequestError, type ActingGateways } from "@open-project/core";
-import { hashSecret, MemoryStore, type CalendarFeedSources } from "@open-project/store";
+import { hashSecret, MemoryStore, type CalendarFeedSources, type Store } from "@open-project/store";
 import { randomBytes } from "node:crypto";
 import Fastify from "fastify";
 import { describe, expect, it, vi } from "vitest";
@@ -139,6 +139,25 @@ describe("GET /calendar/:file", () => {
     await app.close();
   });
 
+  it("shares one read between 25 concurrent requests for a feed that is not cached, and answers each with the same 200", async () => {
+    const listMilestones = vi.fn(async () => {
+      await sleep(20);
+      return [MILESTONE];
+    });
+    const { app, store, forUser } = await start({ listMilestones });
+    const { token } = await makeFeed(store);
+    const url = `/calendar/${token}.ics`;
+
+    const replies = await Promise.all(Array.from({ length: 25 }, () => app.inject({ url })));
+    await app.close();
+
+    expect(forUser).toHaveBeenCalledTimes(1);
+    expect(listMilestones).toHaveBeenCalledTimes(1);
+    expect(replies.map((res) => res.statusCode)).toEqual(Array.from({ length: 25 }, () => 200));
+    expect(new Set(replies.map((res) => res.body)).size).toBe(1);
+    expect(replies[0]?.body).toContain("UID:milestone-MS_1@open-project");
+  });
+
   it("answers 503 with the sign-in text when GitHub refuses the person's sign-in, and does not cache it", async () => {
     const listMilestones = vi.fn().mockRejectedValueOnce(new GitHubRequestError(401, "Bad credentials")).mockResolvedValue([MILESTONE]);
     const { app, store, forUser } = await start({ listMilestones });
@@ -177,6 +196,45 @@ describe("GET /calendar/:file", () => {
     expect([failed.statusCode, failed.body]).toEqual([502, "GitHub is unavailable"]);
     expect((await app.inject({ url })).statusCode).toBe(200);
     await app.close();
+  });
+
+  it("answers 500 with a fixed body, and logs the error, when the store throws a message that names a connection string", async () => {
+    const CONNECTION = "postgres://feed:FAKE-DB-PASSWORD-123@db.internal:5432/open";
+    const brokenStore = {
+      calendarFeedForToken: vi.fn(async () => {
+        throw new Error(`connect failed for ${CONNECTION}`);
+      }),
+    } as unknown as Store;
+    const lines: string[] = [];
+    const stream = { write: (line: string) => void lines.push(line) };
+    const app = Fastify({ logger: { level: "info", stream, ...loggerOptions() } });
+    await app.register(calendarFeedRoutes, { store: brokenStore, github: createFakeGitHubPort({ forUser: vi.fn() }) });
+
+    const res = await app.inject({ url: `/calendar/${randomBytes(32).toString("base64url")}.ics` });
+    await app.close();
+
+    expect(res.statusCode).toBe(500);
+    expect(JSON.parse(res.body)).toEqual({ error: "Internal error" });
+    expect(res.body).not.toContain("FAKE-DB-PASSWORD-123");
+    expect(res.body).not.toContain(CONNECTION);
+    expect(lines.join("")).toContain("calendar feed failed");
+  });
+
+  it("answers 500 with the same fixed body when GitHub fails with an error that is not a GitHub status", async () => {
+    const CONNECTION = "postgres://feed:FAKE-DB-PASSWORD-456@db.internal:5432/open";
+    const store = new MemoryStore();
+    const forUser = vi.fn(async () => {
+      throw new Error(`unexpected ${CONNECTION}`);
+    });
+    const app = Fastify({ logger: { level: "error", stream: { write: () => undefined } } });
+    await app.register(calendarFeedRoutes, { store, github: createFakeGitHubPort({ forUser }) });
+    const { token } = await makeFeed(store);
+
+    const res = await app.inject({ url: `/calendar/${token}.ics` });
+    await app.close();
+
+    expect([res.statusCode, JSON.parse(res.body)]).toEqual([500, { error: "Internal error" }]);
+    expect(res.body).not.toContain("FAKE-DB-PASSWORD-456");
   });
 
   it("never writes the feed token to the request log", async () => {

@@ -337,6 +337,38 @@ describe("POST /api/repos/:owner/:repo/intake/:slug", () => {
     expect(gateways.issues.create).toHaveBeenCalledTimes(1);
   });
 
+  it("a retry after the form's label and title prefix changed is the same request, so it gets the first answer and creates nothing", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+    const { post } = await start(gateways);
+    const first = await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID });
+    expect(first.statusCode).toBe(201);
+    // The owners edit the form between the two attempts. The answers are the same, so the retry is the same request.
+    const EDITED = FORM.replace("label: Summary", "label: Short summary").replace('title: "[Request] "', 'title: "[Change] "');
+    expect(EDITED).toContain("label: Short summary");
+    expect(EDITED).toContain('title: "[Change] "');
+    gateways.repos.readIntakeTemplates.mockResolvedValue([{ slug: "request", text: EDITED }]);
+    const retried = await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID });
+    expect(retried.statusCode).toBe(201);
+    expect(retried.json()).toEqual(first.json());
+    expect(gateways.issues.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("a retry whose answers arrive in another key order, or with spaces around the text, is the same request", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+    const { post } = await start(gateways);
+    const first = await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID });
+    expect(first.statusCode).toBe(201);
+    const reordered = {
+      title: "Fix the menu",
+      answers: { terms: ["I read the guide"], area: "Web", details: " On narrow screens ", summary: "The menu overlaps" },
+      requestId: REQUEST_ID,
+    };
+    const retried = await post(SUBMIT_URL, reordered);
+    expect(retried.statusCode).toBe(201);
+    expect(retried.json()).toEqual(first.json());
+    expect(gateways.issues.create).toHaveBeenCalledTimes(1);
+  });
+
   it("forgets a request id whose create failed, so the same id creates on the next post", async () => {
     const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
     gateways.issues.create.mockRejectedValueOnce(new GitHubRequestError(502, "GitHub is down"));

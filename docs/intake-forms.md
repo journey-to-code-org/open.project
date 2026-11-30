@@ -104,9 +104,13 @@ in GitHub's order, can be used, and the other is listed as skipped. Give the two
 - After a request is created, the client gets a link to the new issue. Labels or boards that could not be
   used are listed in plain words. The issue is still created.
 - Each request carries an id that the form keeps until the answer is known. If the person leaves the form, reloads
-  the page, or the connection drops before an answer, sending again uses the same id, so the request is created at
-  most once. The server remembers each id for 24 hours. A restart of the server inside that window could allow a second
-  issue, so check the repository's issues if a request seems to have been lost.
+  the page, or the connection drops before an answer, sending again uses the same id, and the server answers from what
+  it remembers, so the request is not created a second time. The server remembers each id for 24 hours. Two limits
+  remain. A restart of the server inside that window could allow a second issue. And when GitHub itself fails to answer,
+  the issue may have been created even though the form shows an error, so check the repository's issues before sending
+  again.
+- If the server refuses a request because its id was already used for different answers, or because issues are turned
+  off, the form keeps what the person typed and gives the server's message. The next send uses a new id.
 
 ## Rules
 

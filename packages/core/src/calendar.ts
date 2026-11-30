@@ -3,7 +3,8 @@
 // collectCalendarEvents calls only the gateway methods it is given. A source that cannot be read is skipped and named by
 // its reference, never by its content. Nothing here stores anything: the store keeps the feed, the server serves it.
 import type { ActingGateways } from "./gateways";
-import { isNotFound } from "./graphql";
+import { GraphQLRequestError, isNotFound } from "./graphql";
+import { GitHubRequestError } from "./rest";
 import { InvalidInputError } from "./types";
 
 export interface CalendarEvent {
@@ -28,31 +29,44 @@ export interface CalendarSources {
 
 const MILESTONE_LIMIT = 50;
 const ITERATION_LIMIT = 60;
+/** How many sources a feed reads at once. Each batch finishes before the next starts. */
+const READ_BATCH = 4;
+/** The longest iteration a feed shows, in days. A longer one is left out rather than failing the feed. */
+const ITERATION_MAX_DAYS = 3650;
 /** RFC 5545 section 3.1: a content line is folded so that no physical line is longer than 75 octets. */
 const FOLD_OCTETS = 75;
 const PRODID = "-//open.project//Calendar feed//EN";
+/** C0 controls other than tab, line feed and carriage return (those two are escaped as \n), plus DEL. */
+const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 const SEGMENT = /^[A-Za-z0-9_.-]+$/;
+/** GitHub's limits: an owner (user or organisation) is at most 39 characters, a repository name at most 100. */
+const OWNER_MAX = 39;
+const NAME_MAX = 100;
 const BOARD_NUMBER = /^[1-9]\d*$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** GitHub's wording for a source that cannot be read as this person (NotFoundError says "not found or not accessible"). */
 const UNREADABLE = /not found|not accessible/i;
+const RATE_LIMIT = /rate limit/i;
 
 const REPO_MESSAGE = "A repository reference must look like owner/name";
 const BOARD_MESSAGE = "A board reference must look like owner/number";
 
-/** Parses "owner/name". Throws InvalidInputError on anything else. */
+/** Parses "owner/name". Throws InvalidInputError on anything else, including an owner over 39 or a name over 100 characters. */
 export function parseRepoRef(ref: string): { owner: string; name: string } {
   const parts = ref.trim().split("/");
   const [owner, name] = parts;
-  if (parts.length !== 2 || !isSegment(owner) || !isSegment(name)) throw new InvalidInputError(REPO_MESSAGE);
+  if (parts.length !== 2 || !isSegment(owner, OWNER_MAX) || !isSegment(name, NAME_MAX)) throw new InvalidInputError(REPO_MESSAGE);
   return { owner, name };
 }
 
-/** Parses "owner/number", where number is a positive integer written without a sign or leading zeros. */
+/**
+ * Parses "owner/number", where number is a positive integer written without a sign or leading zeros. Throws InvalidInputError
+ * on anything else, including an owner over 39 characters.
+ */
 export function parseBoardRef(ref: string): { owner: string; number: number } {
   const parts = ref.trim().split("/");
   const [owner, digits] = parts;
-  if (parts.length !== 2 || !isSegment(owner) || digits === undefined || !BOARD_NUMBER.test(digits)) {
+  if (parts.length !== 2 || !isSegment(owner, OWNER_MAX) || digits === undefined || !BOARD_NUMBER.test(digits)) {
     throw new InvalidInputError(BOARD_MESSAGE);
   }
   const number = Number(digits);
@@ -60,9 +74,12 @@ export function parseBoardRef(ref: string): { owner: string; number: number } {
   return { owner, number };
 }
 
-/** One owner or repository name: GitHub's letters, digits, "-", "_" and "." (but not "." or ".." on their own). */
-function isSegment(value: string | undefined): value is string {
-  return value !== undefined && SEGMENT.test(value) && value !== "." && value !== "..";
+/**
+ * One owner or repository name: GitHub's letters, digits, "-", "_" and "." (but not "." or ".." on their own), at most `max`
+ * characters. The characters are ASCII, so the length is the character count.
+ */
+function isSegment(value: string | undefined, max: number): value is string {
+  return value !== undefined && value.length <= max && SEGMENT.test(value) && value !== "." && value !== "..";
 }
 
 /** RFC 5545 text: CRLF line endings, TEXT values escaped, lines folded at 75 octets. DTSTAMP is `now` in UTC. */
@@ -90,10 +107,15 @@ export async function collectCalendarEvents(
   gateways: Pick<ActingGateways, "repos" | "projects">,
   sources: CalendarSources,
 ): Promise<{ events: CalendarEvent[]; skipped: string[] }> {
-  const reads = await Promise.all([
-    ...sources.repos.map((ref) => settle(ref, () => milestoneEvents(gateways.repos, ref))),
-    ...sources.boards.map((ref) => settle(ref, () => iterationEvents(gateways.projects, ref))),
-  ]);
+  // The reads are started lazily, a batch at a time, so GitHub never sees more than READ_BATCH of them in flight.
+  const starts: (() => Promise<Read>)[] = [
+    ...sources.repos.map((ref) => () => settle(ref, () => milestoneEvents(gateways.repos, ref))),
+    ...sources.boards.map((ref) => () => settle(ref, () => iterationEvents(gateways.projects, ref))),
+  ];
+  const reads: Read[] = [];
+  for (let i = 0; i < starts.length; i += READ_BATCH) {
+    reads.push(...(await Promise.all(starts.slice(i, i + READ_BATCH).map((start) => start()))));
+  }
   const byUid = new Map<string, CalendarEvent>();
   for (const event of reads.flatMap((read) => read.events)) {
     if (!byUid.has(event.uid)) byUid.set(event.uid, event);
@@ -126,8 +148,7 @@ async function milestoneEvents(repos: Pick<ActingGateways["repos"], "listMilesto
 
 /**
  * The iterations of every ITERATION field of the board (a board can have a Sprint field and a Release field), completed and
- * current. An iteration without a valid start day and a length of at least one day is left out. At most 60 per board: the most
- * recent by start day.
+ * current. An iteration that usableIteration refuses is left out. At most 60 per board: the most recent by start day.
  */
 async function iterationEvents(
   projects: Pick<ActingGateways["projects"], "findProject" | "getProjectFields">,
@@ -138,7 +159,7 @@ async function iterationEvents(
   // getProjectFields reads the fields and their iterations without the items (getProject would read every item).
   const iterations = (await projects.getProjectFields(project.id)).flatMap((f) => (f.dataType === "ITERATION" ? (f.iterations ?? []) : []));
   return iterations
-    .filter((iteration) => isDay(iteration.startDate) && Number.isInteger(iteration.duration) && iteration.duration >= 1)
+    .filter((iteration) => usableIteration(iteration.startDate, iteration.duration))
     .sort((a, b) => compareText(a.startDate, b.startDate))
     .slice(-ITERATION_LIMIT)
     .map((iteration) => ({
@@ -167,8 +188,23 @@ async function settle(ref: string, read: () => Promise<CalendarEvent[]>): Promis
   }
 }
 
+/**
+ * True for a source GitHub will not let this person read: not found, refused (a FORBIDDEN GraphQL error, as SAML
+ * enforcement gives, or a 403). A rate limit is never a skip: it is about the person's budget, not the source.
+ */
 function isUnreadable(error: unknown): boolean {
-  return isNotFound(error) || (error instanceof Error && UNREADABLE.test(error.message));
+  if (isRateLimit(error)) return false;
+  if (isNotFound(error)) return true;
+  if (error instanceof GraphQLRequestError && error.type === "FORBIDDEN") return true;
+  if (error instanceof GitHubRequestError && error.status === 403) return true;
+  return error instanceof Error && UNREADABLE.test(error.message);
+}
+
+/** GitHub's rate limits: a GraphQL RATE_LIMITED, a 429, or any error whose message says "rate limit". */
+function isRateLimit(error: unknown): boolean {
+  if (error instanceof GraphQLRequestError && error.type === "RATE_LIMITED") return true;
+  if (error instanceof GitHubRequestError && error.status === 429) return true;
+  return error instanceof Error && RATE_LIMIT.test(error.message);
 }
 
 function byStartThenSummary(a: CalendarEvent, b: CalendarEvent): number {
@@ -203,6 +239,15 @@ function dateValue(day: string, which: string): string {
   return day.replaceAll("-", "");
 }
 
+/**
+ * An iteration a feed shows: a real start day, a length of 1 to ITERATION_MAX_DAYS whole days, and an end day that is also
+ * a real day (so the DTEND can be written, even for an iteration near the year 9999).
+ */
+function usableIteration(startDate: string, duration: number): boolean {
+  if (!isDay(startDate) || !Number.isInteger(duration) || duration < 1 || duration > ITERATION_MAX_DAYS) return false;
+  return isDay(shiftDay(startDate, duration));
+}
+
 /** True for a real calendar day written as YYYY-MM-DD. */
 function isDay(value: string): boolean {
   if (!DAY.test(value)) return false;
@@ -223,9 +268,13 @@ function utcStamp(now: Date): string {
   return now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
 }
 
-/** RFC 5545 TEXT: backslash, semicolon and comma are escaped with a backslash, and a line break becomes \n. */
+/**
+ * RFC 5545 TEXT: backslash, semicolon and comma are escaped with a backslash, and a line break becomes \n. Every other C0
+ * control character and DEL becomes a space first, so none reaches the output. A tab is kept.
+ */
 function escapeText(value: string): string {
   return value
+    .replace(CONTROL, " ")
     .replace(/\\/g, "\\\\")
     .replace(/;/g, "\\;")
     .replace(/,/g, "\\,")

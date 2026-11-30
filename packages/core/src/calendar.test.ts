@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { collectCalendarEvents, parseBoardRef, parseRepoRef, renderCalendar, type CalendarEvent } from "./calendar";
 import type { ActingGateways } from "./gateways";
+import { GraphQLRequestError } from "./graphql";
 import type { MilestoneInfo } from "./repos";
+import { GitHubRequestError } from "./rest";
 import { InvalidInputError, NotFoundError, type ProjectField } from "./types";
 
 const NOW = new Date("2026-11-29T12:00:00Z");
@@ -102,6 +104,12 @@ describe("rule 1: parseRepoRef", () => {
     expect(parseRepoRef("  open-project/web \n")).toEqual({ owner: "open-project", name: "web" });
   });
 
+  it("refuses an owner longer than 39 characters and a name longer than 100, and accepts exactly those lengths", () => {
+    expect(() => parseRepoRef(`${"a".repeat(40)}/web`)).toThrow(InvalidInputError);
+    expect(() => parseRepoRef(`open-project/${"n".repeat(101)}`)).toThrow(InvalidInputError);
+    expect(parseRepoRef(`${"a".repeat(39)}/${"n".repeat(100)}`)).toEqual({ owner: "a".repeat(39), name: "n".repeat(100) });
+  });
+
   it.each(["open-project", "open-project/web/extra", "/web", "open-project/", "/", "", "open project/web", "open-project/we b", "open-project/web*", "../web", "./web", "a//b"])(
     "rejects %j with InvalidInputError",
     (ref) => {
@@ -113,6 +121,11 @@ describe("rule 1: parseRepoRef", () => {
 describe("rule 2: parseBoardRef", () => {
   it("accepts owner/number and trims spaces around it", () => {
     expect(parseBoardRef(" open-project/12 ")).toEqual({ owner: "open-project", number: 12 });
+  });
+
+  it("refuses a board owner longer than 39 characters, and accepts exactly 39", () => {
+    expect(() => parseBoardRef(`${"o".repeat(40)}/3`)).toThrow(InvalidInputError);
+    expect(parseBoardRef(`${"o".repeat(39)}/3`)).toEqual({ owner: "o".repeat(39), number: 3 });
   });
 
   it.each([
@@ -218,6 +231,16 @@ describe("rule 3: renderCalendar", () => {
     expect(lines(ics).every((line) => octets(line) <= 75)).toBe(true);
     expect(ics).not.toContain("�");
     expect(unfold(physical)).toBe(`X-WR-CALNAME:${name}`);
+  });
+
+  it("replaces a control character in SUMMARY, DESCRIPTION or the calendar name with a space, and keeps a tab", () => {
+    const ics = renderCalendar("a\u0001b", [event({ summary: "a\u0001b\u001bc", description: "d\u007fe\u0000f" })], NOW);
+    expect(lines(ics)).toContain("SUMMARY:a b c");
+    expect(lines(ics)).toContain("DESCRIPTION:d e f");
+    expect(lines(ics)).toContain("X-WR-CALNAME:a b");
+    // Only the CRLF line endings may remain: no other C0 control character and no DEL.
+    expect(ics.replaceAll("\r\n", "")).not.toMatch(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/);
+    expect(lines(renderCalendar("x", [event({ summary: "a\tb" })], NOW))).toContain("SUMMARY:a\tb");
   });
 
   it("throws InvalidInputError for a start that is not a real day, or an end that is not after the start", () => {
@@ -326,6 +349,25 @@ describe("rule 4: collectCalendarEvents", () => {
     expect(result.events.map((e) => e.uid)).toEqual(["iteration-IT_ok@open-project"]);
   });
 
+  it("leaves out an iteration whose length is out of range or whose last day is not a real day, and still renders the others", async () => {
+    const getProjectFields = vi.fn(async () => [
+      iterationField([
+        { id: "IT_huge", title: "Huge", startDate: "2026-03-01", duration: 1e12 },
+        { id: "IT_long", title: "Too long", startDate: "2026-03-01", duration: 3651 },
+        { id: "IT_fraction", title: "Fraction", startDate: "2026-03-01", duration: 1.5 },
+        { id: "IT_year", title: "Year end", startDate: "9999-12-30", duration: 14 },
+        { id: "IT_max", title: "Longest", startDate: "2026-03-01", duration: 3650 },
+        { id: "IT_ok", title: "Good", startDate: "2026-03-02", duration: 7 },
+      ]),
+    ]);
+    const result = await collectCalendarEvents(gateways({ findProject: vi.fn(async () => PROJECT), getProjectFields }), {
+      repos: [],
+      boards: ["open-project/2"],
+    });
+    expect(result.events.map((e) => e.uid)).toEqual(["iteration-IT_max@open-project", "iteration-IT_ok@open-project"]);
+    expect(() => renderCalendar("x", result.events, NOW)).not.toThrow();
+  });
+
   it("keeps the 60 most recent iterations of a board", async () => {
     const day = (offset: number) => new Date(Date.UTC(2026, 0, 5 + 14 * offset)).toISOString().slice(0, 10);
     const iterations = Array.from({ length: 70 }, (_, i) => ({ id: `IT_${i}`, title: `Sprint ${i}`, startDate: day(i), duration: 14 }));
@@ -365,6 +407,39 @@ describe("rule 4: collectCalendarEvents", () => {
     expect(result).toEqual({ events: [], skipped: ["open-project/private"] });
   });
 
+  it("skips a source GitHub refuses for permission reasons: a FORBIDDEN GraphQL error (such as SAML enforcement) or a 403", async () => {
+    const listMilestones = vi.fn(async (_owner: string, name: string) => {
+      if (name === "saml") throw new GraphQLRequestError("FORBIDDEN", "Resource protected by organization SAML enforcement", 200);
+      if (name === "forbidden") throw new GitHubRequestError(403, "GitHub refused this request");
+      return [milestone()];
+    });
+    const result = await collectCalendarEvents(gateways({ listMilestones }), {
+      repos: ["open-project/saml", "open-project/forbidden", "open-project/web"],
+      boards: [],
+    });
+    expect(result.skipped).toEqual(["open-project/saml", "open-project/forbidden"]);
+    expect(result.events.map((e) => e.uid)).toEqual(["milestone-MI_1@open-project"]);
+  });
+
+  it("skips a source that GitHub answers with a GraphQL NOT_FOUND, as it skips NotFoundError", async () => {
+    const listMilestones = vi.fn(async () => {
+      throw new GraphQLRequestError("NOT_FOUND", "Could not resolve to a Repository", 200);
+    });
+    const result = await collectCalendarEvents(gateways({ listMilestones }), { repos: ["open-project/gone"], boards: [] });
+    expect(result).toEqual({ events: [], skipped: ["open-project/gone"] });
+  });
+
+  it.each([
+    ["a GraphQL RATE_LIMITED error", new GraphQLRequestError("RATE_LIMITED", "API rate limit exceeded", 200)],
+    ["a 429", new GitHubRequestError(429, "GitHub rate limit reached", 60)],
+    ["a 403 whose message mentions a rate limit", new GitHubRequestError(403, "You have exceeded a secondary rate limit")],
+  ])("rethrows %s, because a spent rate limit is not a skipped source", async (_label, error) => {
+    const listMilestones = vi.fn(async () => {
+      throw error;
+    });
+    await expect(collectCalendarEvents(gateways({ listMilestones }), { repos: ["open-project/web"], boards: [] })).rejects.toBe(error);
+  });
+
   it("rethrows any other error", async () => {
     const listMilestones = vi.fn(async () => {
       throw new Error("GitHub answered 500");
@@ -372,6 +447,23 @@ describe("rule 4: collectCalendarEvents", () => {
     await expect(collectCalendarEvents(gateways({ listMilestones }), { repos: ["open-project/web"], boards: [] })).rejects.toThrow(
       "GitHub answered 500",
     );
+  });
+
+  it("reads the sources in batches of four: at most four calls are in flight, and every source is still read", async () => {
+    let inFlight = 0;
+    let most = 0;
+    const listMilestones = vi.fn(async (_owner: string, _name: string) => {
+      inFlight++;
+      most = Math.max(most, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      inFlight--;
+      return [milestone()];
+    });
+    const repos = Array.from({ length: 10 }, (_, i) => `open-project/repo-${i}`);
+    const result = await collectCalendarEvents(gateways({ listMilestones }), { repos, boards: [] });
+    expect(most).toBe(4);
+    expect(listMilestones.mock.calls.map(([, name]) => name).sort()).toEqual(repos.map((ref) => ref.split("/")[1]).sort());
+    expect(result.skipped).toEqual([]);
   });
 
   it("rejects a malformed reference with InvalidInputError", async () => {

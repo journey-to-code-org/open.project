@@ -1,7 +1,7 @@
 // Calendar feed page: a personal iCalendar subscription per feed. A feed names repositories and boards, and the server reads
 // their milestone and iteration dates as the person who created it. The address carries a token that is shown once. The
 // client mirrors the server's easy checks so a mistake shows before the request; the server's answer wins when they differ.
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   createCalendarFeed,
   listCalendarFeeds,
@@ -10,6 +10,7 @@ import {
   type CalendarFeedInput,
   type CalendarFeedView,
 } from "../../api/calendar";
+import { ApiError } from "../../api/client";
 import "./calendar.css";
 
 export const LABEL_MAX = 80;
@@ -17,13 +18,17 @@ export const LABEL_MAX = 80;
 export const MAX_SOURCES = 20;
 /** The most active feeds one person may have. */
 export const MAX_FEEDS = 10;
-const MAX_BOARD_NUMBER = 2147483647;
 
 // The messages the server uses (C0 contract), so the client's pre-check reads the same.
 export const REPO_MESSAGE = "Repository references look like owner/name";
 export const BOARD_MESSAGE = "Board references look like owner/number";
 export const SOURCES_MESSAGE = "Add at least one repository or board";
 export const FEED_LIMIT_MESSAGE = `You can have at most ${MAX_FEEDS} calendar feeds`;
+
+// The messages the client gives for its own checks and for a feed that is already gone.
+export const LABEL_TEXT_MESSAGE = "The label must be plain text on one line";
+export const REVOKED_MESSAGE = "That feed was already revoked.";
+export const GONE_MESSAGE = "This feed no longer exists.";
 
 /** What the form holds: the label and the two lists as typed. */
 export interface FeedDraft {
@@ -39,34 +44,31 @@ const EMPTY_DRAFT: FeedDraft = { label: "", repos: "", boards: "" };
 
 // ---- pure helpers (tested without the DOM) ----
 
-const OWNER_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
-const REPO_NAME_RE = /^[A-Za-z0-9._-]{1,100}$/;
-const BOARD_NUMBER_RE = /^[1-9][0-9]{0,9}$/;
+const NAME_RE = /^[A-Za-z0-9_.-]+$/;
+const BOARD_NUMBER_RE = /^[1-9][0-9]*$/;
+const CONTROL_RE = /[\u0000-\u001f\u007f]/;
 
-/** owner/name, as GitHub names a repository. "." and ".." are not names. */
-export function isRepoRef(ref: string): boolean {
-  const [owner, name, ...rest] = ref.split("/");
-  return (
-    rest.length === 0 &&
-    owner !== undefined &&
-    name !== undefined &&
-    OWNER_RE.test(owner) &&
-    REPO_NAME_RE.test(name) &&
-    name !== "." &&
-    name !== ".."
-  );
+/** An owner or a repository name as the server reads it: no length limit, and "." and ".." are not names. */
+function isName(part: string): boolean {
+  return NAME_RE.test(part) && part !== "." && part !== "..";
 }
 
-/** owner/number, where the number is the one in the project's address. */
+/** owner/name, as GitHub names a repository. */
+export function isRepoRef(ref: string): boolean {
+  const [owner, name, ...rest] = ref.split("/");
+  return rest.length === 0 && owner !== undefined && name !== undefined && isName(owner) && isName(name);
+}
+
+/** owner/number, where the number is the one in the project's address: no leading zeros, and a safe integer. */
 export function isBoardRef(ref: string): boolean {
   const [owner, number, ...rest] = ref.split("/");
   return (
     rest.length === 0 &&
     owner !== undefined &&
     number !== undefined &&
-    OWNER_RE.test(owner) &&
+    isName(owner) &&
     BOARD_NUMBER_RE.test(number) &&
-    Number(number) <= MAX_BOARD_NUMBER
+    Number.isSafeInteger(Number(number))
   );
 }
 
@@ -85,6 +87,7 @@ export function feedErrors(draft: FeedDraft): FeedErrors {
   const errors: FeedErrors = {};
   const label = draft.label.trim();
   if (label === "") errors.label = "Enter a label";
+  else if (CONTROL_RE.test(label)) errors.label = LABEL_TEXT_MESSAGE;
   else if ([...label].length > LABEL_MAX) errors.label = `Use at most ${LABEL_MAX} characters for the label`;
 
   const repos = parseSourceLines(draft.repos);
@@ -141,6 +144,11 @@ export function messageOf(err: unknown): string {
   return err instanceof Error && err.message !== "" ? err.message : "Something went wrong. Try again.";
 }
 
+/** True when the server says the feed is not there (404): it was revoked, or it no longer exists. */
+function isGone(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 404;
+}
+
 // ---- the page ----
 
 /** The messages for a failed check or request, with the field errors that go with them. */
@@ -151,30 +159,38 @@ interface Problems {
 
 export function CalendarPage() {
   const [feeds, setFeeds] = useState<CalendarFeedView[] | null>(null);
-  const [listError, setListError] = useState<string | null>(null);
+  // A new object for each failure, so a repeated message is announced again.
+  const [listError, setListError] = useState<{ message: string } | null>(null);
   const [draft, setDraft] = useState<FeedDraft>(EMPTY_DRAFT);
   const [problems, setProblems] = useState<Problems | null>(null);
   const [busy, setBusy] = useState(false);
-  // The address of the feed made last. It is shown once, in its own status region, until the next feed is made.
-  const [created, setCreated] = useState<string | null>(null);
+  // The id and address of the feed made last. It is shown once, in its own status region, until that feed is revoked or the
+  // next feed is made.
+  const [created, setCreated] = useState<{ id: string; url: string } | null>(null);
   const newHeadingId = useId();
   const listHeadingId = useId();
   const listHeading = useRef<HTMLHeadingElement>(null);
 
-  useEffect(() => {
-    let alive = true;
-    listCalendarFeeds().then(
-      ({ feeds: found }) => {
-        if (alive) setFeeds(found);
-      },
-      (err: unknown) => {
-        if (alive) setListError(messageOf(err));
-      },
-    );
-    return () => {
-      alive = false;
-    };
+  // Reads the whole list from the server. When the read fails, no list is shown: rows that may be out of date are not kept.
+  const loadFeeds = useCallback(async () => {
+    try {
+      const { feeds: found } = await listCalendarFeeds();
+      setFeeds(found);
+    } catch (err) {
+      setFeeds(null);
+      setListError({ message: messageOf(err) });
+    }
   }, []);
+
+  useEffect(() => {
+    void loadFeeds();
+  }, [loadFeeds]);
+
+  function retry() {
+    setListError(null);
+    listHeading.current?.focus();
+    void loadFeeds();
+  }
 
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -190,9 +206,11 @@ export function CalendarPage() {
     setProblems(null);
     try {
       const result = await createCalendarFeed(feedInput(draft));
-      setFeeds((prev) => (prev ? [result.feed, ...prev] : [result.feed]));
       setDraft(EMPTY_DRAFT);
-      setCreated(result.url);
+      setCreated({ id: result.feed.id, url: result.url });
+      // The list is read again, not edited, so it is the server's list with the new feed in it.
+      setListError(null);
+      await loadFeeds();
     } catch (err) {
       setProblems({ fields: {}, messages: [messageOf(err)] });
     } finally {
@@ -201,19 +219,33 @@ export function CalendarPage() {
   }
 
   async function saveFeed(id: string, input: CalendarFeedInput): Promise<CalendarFeedView> {
-    const { feed } = await updateCalendarFeed(id, input);
-    setFeeds((prev) => prev?.map((row) => (row.id === feed.id ? feed : row)) ?? prev);
-    return feed;
+    try {
+      const { feed } = await updateCalendarFeed(id, input);
+      setFeeds((prev) => prev?.map((row) => (row.id === feed.id ? feed : row)) ?? prev);
+      return feed;
+    } catch (err) {
+      if (!isGone(err)) throw err;
+      // Reading the list again removes this feed's row, and with it this editor, so the message is set on the list too.
+      setListError({ message: GONE_MESSAGE });
+      await loadFeeds();
+      throw new Error(GONE_MESSAGE);
+    }
   }
 
   async function revoke(id: string): Promise<void> {
     try {
       await revokeCalendarFeed(id);
     } catch (err) {
-      setListError(messageOf(err));
+      if (isGone(err)) {
+        setListError({ message: REVOKED_MESSAGE });
+        await loadFeeds();
+      } else {
+        setListError({ message: messageOf(err) });
+      }
       return;
     }
     setListError(null);
+    setCreated((prev) => (prev?.id === id ? null : prev));
     setFeeds((prev) => prev?.filter((row) => row.id !== id) ?? prev);
     listHeading.current?.focus();
   }
@@ -228,12 +260,12 @@ export function CalendarPage() {
         calendars on their own schedule, often every few hours.
       </p>
 
-      {created !== null && <CreatedNotice key={created} url={created} />}
+      {created !== null && <CreatedNotice key={created.url} url={created.url} />}
 
       <section className="calendar-section" aria-labelledby={newHeadingId}>
         <h2 id={newHeadingId}>New feed</h2>
         <form className="calendar-form" noValidate onSubmit={(event) => void create(event)}>
-          <Alert messages={problems?.messages ?? []} />
+          <Alert messages={problems?.messages ?? []} token={problems} />
           <FeedFields draft={draft} errors={createFields} onChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))} />
           <div className="dialog-actions">
             <button type="submit" className="button primary" disabled={busy}>
@@ -247,8 +279,15 @@ export function CalendarPage() {
         <h2 id={listHeadingId} ref={listHeading} tabIndex={-1}>
           Your feeds
         </h2>
-        <Alert messages={listError === null ? [] : [listError]} />
+        <Alert messages={listError === null ? [] : [listError.message]} token={listError} />
         {feeds === null && listError === null && <p className="muted">Loading calendar feeds…</p>}
+        {feeds === null && listError !== null && (
+          <div className="dialog-actions">
+            <button type="button" className="button" onClick={retry}>
+              Try again
+            </button>
+          </div>
+        )}
         {feeds !== null && feeds.length === 0 && <p className="muted">No calendar feeds yet.</p>}
         {feeds !== null && feeds.length > 0 && (
           <ul className="calendar-list">
@@ -267,13 +306,16 @@ export function CalendarPage() {
   );
 }
 
-/** A failed check or request. Focus moves here when messages appear, so a screen reader announces them. */
-function Alert({ messages }: { messages: string[] }) {
+/**
+ * A failed check or request. Focus moves here when the messages change, and again when the same messages come back under a
+ * new token (the problems, or the list error, is a new object each time), so a screen reader announces a repeat.
+ */
+function Alert({ messages, token }: { messages: string[]; token: unknown }) {
   const ref = useRef<HTMLDivElement>(null);
   const text = messages.join("\n");
   useEffect(() => {
     if (text !== "") ref.current?.focus();
-  }, [text]);
+  }, [text, token]);
   if (messages.length === 0) return null;
   return (
     <div className="calendar-alert" role="alert" tabIndex={-1} ref={ref}>
@@ -370,7 +412,6 @@ function FeedFields({
           id={labelId}
           type="text"
           value={draft.label}
-          maxLength={LABEL_MAX}
           required
           aria-invalid={errors.label ? true : undefined}
           onChange={(event) => onChange({ label: event.target.value })}
@@ -474,7 +515,7 @@ function FeedRow({
         {mode === "confirm" ? (
           <>
             <button type="button" className="button danger" disabled={busy} onClick={() => void confirmRevoke()}>
-              Confirm revoke
+              Confirm revoke<span className="sr-only"> {feed.label}</span>
             </button>
             <button
               type="button"
@@ -485,7 +526,7 @@ function FeedRow({
                 setMode("view");
               }}
             >
-              Cancel
+              Cancel<span className="sr-only"> {feed.label}</span>
             </button>
           </>
         ) : (
@@ -540,7 +581,7 @@ function FeedEditor({
 
   return (
     <form className="calendar-form calendar-edit" aria-label={`Edit ${feed.label}`} noValidate onSubmit={(event) => void save(event)}>
-      <Alert messages={problems?.messages ?? []} />
+      <Alert messages={problems?.messages ?? []} token={problems} />
       <FeedFields draft={draft} errors={problems?.fields ?? {}} onChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))} />
       <div className="dialog-actions">
         <button type="button" className="button" disabled={busy} onClick={() => onClose()}>

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { AutomationRule, ChatChannel, DiscordSchedule, OutboxEvent, Store, TrackerLink } from "./types";
+import { hashSecret } from "./crypto";
 
 /**
  * The contract every Store must satisfy (DESIGN.md 6.2 and 6.3). store.test.ts runs it against
@@ -916,6 +917,110 @@ export function runStoreContract(label: string, open: () => Promise<StoreHandle>
         // The times tie, so the higher id comes first and the oldest insert (chat-0) is the one left out.
         expect(listed[0]!.subjectId).toBe("chat-50");
         expect(listed[49]!.subjectId).toBe("chat-1");
+      });
+    });
+
+    describe("calendar feeds (the calendar contract)", () => {
+      const sources = { repos: ["acme/web", "acme/api"], boards: ["acme/1"] };
+
+      it("creates a feed that stores only the token's hash, and returns no token or hash", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        const token = "calendar-token-create";
+        const hash = hashSecret(token);
+        const feed = await s.createCalendarFeed(7, hash, "Work", sources);
+        expect(feed).toMatchObject({ githubId: 7, label: "Work", sources: { repos: ["acme/web", "acme/api"], boards: ["acme/1"] } });
+        expect(feed.id).toEqual(expect.any(String));
+        expect(Object.keys(feed).sort()).toEqual(["createdAt", "githubId", "id", "label", "sources", "updatedAt"]);
+        expect(JSON.stringify(feed)).not.toContain(token);
+        expect(JSON.stringify(feed)).not.toContain(hash);
+        // The hash is the lookup key. The token itself is not a key: nothing was stored under it.
+        expect(await s.calendarFeedForToken(hash)).toEqual(feed);
+        expect(await s.calendarFeedForToken(token)).toBeNull();
+        // The same hash cannot back a second feed.
+        await expect(s.createCalendarFeed(7, hash, "Again", sources)).rejects.toThrow();
+      });
+
+      it("calendarFeedForToken resolves an active feed's hash and returns null for an unknown hash", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        const feed = await s.createCalendarFeed(7, hashSecret("known"), "Known", sources);
+        expect(await s.calendarFeedForToken(hashSecret("known"))).toEqual(feed);
+        expect(await s.calendarFeedForToken(hashSecret("unknown"))).toBeNull();
+      });
+
+      it("lists a person's active feeds newest first, leaves out revoked feeds and other people's feeds", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        await addUser(s, 8);
+        await s.createCalendarFeed(7, hashSecret("first"), "First", sources);
+        await sleep(10);
+        const second = await s.createCalendarFeed(7, hashSecret("second"), "Second", sources);
+        await sleep(10);
+        await s.createCalendarFeed(7, hashSecret("third"), "Third", sources);
+        await s.createCalendarFeed(8, hashSecret("theirs"), "Theirs", sources);
+        expect(await s.revokeCalendarFeed(7, second.id)).toBe(true);
+        expect((await s.listCalendarFeeds(7)).map((f) => f.label)).toEqual(["Third", "First"]);
+        expect((await s.listCalendarFeeds(8)).map((f) => f.label)).toEqual(["Theirs"]);
+        expect(await s.listCalendarFeeds(9)).toEqual([]);
+      });
+
+      it("updateCalendarFeed changes the label and sources, moves updatedAt forward, and keeps the hash resolvable", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        const hash = hashSecret("keeps-its-token");
+        const created = await s.createCalendarFeed(7, hash, "Old", sources);
+        await sleep(10);
+        const updated = await s.updateCalendarFeed(7, created.id, { label: "New", sources: { repos: ["zeta/last"], boards: [] } });
+        expect(updated).toMatchObject({ id: created.id, githubId: 7, label: "New", sources: { repos: ["zeta/last"], boards: [] } });
+        expect(updated!.createdAt).toBe(created.createdAt);
+        expect(Date.parse(updated!.updatedAt)).toBeGreaterThan(Date.parse(created.updatedAt));
+        expect(await s.calendarFeedForToken(hash)).toEqual(updated);
+      });
+
+      it("updateCalendarFeed and revokeCalendarFeed refuse another person's feed", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        await addUser(s, 8);
+        const hash = hashSecret("not-theirs");
+        const feed = await s.createCalendarFeed(7, hash, "Mine", sources);
+        expect(await s.updateCalendarFeed(8, feed.id, { label: "Stolen", sources: { repos: [], boards: [] } })).toBeNull();
+        expect(await s.revokeCalendarFeed(8, feed.id)).toBe(false);
+        expect(await s.calendarFeedForToken(hash)).toEqual(feed);
+        expect((await s.listCalendarFeeds(7)).map((f) => f.label)).toEqual(["Mine"]);
+      });
+
+      it("updateCalendarFeed and revokeCalendarFeed refuse a revoked feed", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        const feed = await s.createCalendarFeed(7, hashSecret("revoked-first"), "Gone", sources);
+        expect(await s.revokeCalendarFeed(7, feed.id)).toBe(true);
+        expect(await s.updateCalendarFeed(7, feed.id, { label: "Late", sources })).toBeNull();
+        expect(await s.revokeCalendarFeed(7, feed.id)).toBe(false);
+      });
+
+      it("revokeCalendarFeed makes the token's hash unresolvable and keeps the feed out of the list", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        const hash = hashSecret("revoke-me");
+        const feed = await s.createCalendarFeed(7, hash, "Revoke", sources);
+        expect(await s.calendarFeedForToken(hash)).toEqual(feed);
+        expect(await s.revokeCalendarFeed(7, feed.id)).toBe(true);
+        expect(await s.calendarFeedForToken(hash)).toBeNull();
+        expect(await s.listCalendarFeeds(7)).toEqual([]);
+      });
+
+      it("repos and boards round-trip exactly, in the order given, and empty lists stay empty arrays", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        const order = { repos: ["zeta/last", "acme/web", "Acme/API"], boards: ["acme/12", "acme/3", "acme/7"] };
+        const feed = await s.createCalendarFeed(7, hashSecret("order"), "Order", order);
+        expect(feed.sources).toEqual(order);
+        expect((await s.calendarFeedForToken(hashSecret("order")))!.sources).toEqual(order);
+        expect((await s.listCalendarFeeds(7)).find((f) => f.id === feed.id)!.sources).toEqual(order);
+        const empty = await s.createCalendarFeed(7, hashSecret("empty"), "Empty", { repos: [], boards: [] });
+        expect(empty.sources).toEqual({ repos: [], boards: [] });
+        expect((await s.calendarFeedForToken(hashSecret("empty")))!.sources).toEqual({ repos: [], boards: [] });
       });
     });
 

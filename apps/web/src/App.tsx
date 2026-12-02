@@ -12,6 +12,7 @@ import { RepoPage } from "./pages/repo/RepoPage";
 import { IssuePage } from "./pages/repo/IssuePage";
 import { PullPage } from "./pages/pulls/PullPage";
 import { DiscussionPage } from "./pages/discussions/DiscussionPage";
+import { CalendarPage } from "./pages/calendar/CalendarPage";
 
 type Me = { githubId: number; login: string | null };
 
@@ -221,6 +222,8 @@ function titleFor(route: Route): string {
       return `${route.owner}/${route.repo} pull request #${route.number} · open.project`;
     case "discussion":
       return `${route.owner}/${route.repo} discussion #${route.number} · open.project`;
+    case "calendar":
+      return "Calendar feed · open.project";
     default:
       return "open.project";
   }
@@ -302,6 +305,8 @@ function Page({ route }: { route: Route }) {
           <DiscussionPage route={route} />
         </>
       );
+    case "calendar":
+      return <CalendarPage />;
     case "legacy-project":
       return <LegacyProject projectId={route.projectId} />;
     case "not-found":

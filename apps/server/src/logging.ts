@@ -17,17 +17,44 @@ const DROP_QUERY_PATHS = new Set(["/auth/github/callback", "/auth/github/login"]
 const SECRET_KEYS = /^(code|state|link|token|access_token|refresh_token|signature|secret)$/i;
 
 /**
+ * The calendar feed (routes/calendar-feed.ts) carries its token after "/calendar/". Any case, a trailing slash, doubled
+ * slashes and an absolute-form target all count: everything from "/calendar/" to the end of the path is the token.
+ */
+const CALENDAR_TAIL = /\/calendar\/[\s\S]*/i;
+const CALENDAR_REDACTED = "/calendar/[redacted]";
+
+/** The feed token inside a matched "/calendar/..." tail: no slashes around it and no ".ics". */
+function feedToken(tail: string): string {
+  return tail
+    .slice("/calendar/".length)
+    .replace(/^\/+|\/+$/g, "")
+    .replace(/\.ics$/i, "");
+}
+
+/** Replaces any calendar tail in a query key or value, and any copy of the feed token, so the token never reaches the log. */
+function hideFeedToken(text: string, token: string): string {
+  const hidden = text.replace(CALENDAR_TAIL, CALENDAR_REDACTED);
+  return token === "" ? hidden : hidden.replaceAll(token, "[redacted]");
+}
+
+/**
  * The URL as it may be logged. Query strings are dropped for /auth/github/callback and
- * /auth/github/login, so an OAuth code never reaches the log.
+ * /auth/github/login, so an OAuth code never reaches the log. A calendar feed's token is replaced in the path, and the
+ * rest of the query string is kept (with its secret-looking values redacted, as for any other URL).
  */
 export function redactUrl(url: string): string {
   const q = url.indexOf("?");
-  const path = q === -1 ? url : url.slice(0, q);
+  const rawPath = q === -1 ? url : url.slice(0, q);
+  const feed = CALENDAR_TAIL.exec(rawPath);
+  const path = feed ? `${rawPath.slice(0, feed.index)}${CALENDAR_REDACTED}` : rawPath;
   if (q === -1) return path;
-  if (DROP_QUERY_PATHS.has(path)) return path;
+  if (DROP_QUERY_PATHS.has(rawPath)) return path;
+  const token = feed ? feedToken(feed[0]) : "";
   const params = new URLSearchParams(url.slice(q + 1));
   const kept = new URLSearchParams();
-  for (const [key, value] of params) kept.append(key, SECRET_KEYS.test(key) ? "[redacted]" : value);
+  for (const [key, value] of params) {
+    kept.append(hideFeedToken(key, token), SECRET_KEYS.test(key) ? "[redacted]" : hideFeedToken(value, token));
+  }
   const rendered = kept.toString();
   return rendered ? `${path}?${rendered}` : path;
 }

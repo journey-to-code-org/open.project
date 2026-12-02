@@ -14,3 +14,4 @@ export * from "./releases";
 export * from "./discussions";
 export * from "./planning";
 export * from "./access";
+export * from "./calendar";

@@ -184,6 +184,96 @@ export function resetIntakeSessions(): void {
   sessions.clear();
 }
 
+// ---- the request a send leaves behind until its outcome is known ----
+
+/**
+ * The request a send was making, kept in sessionStorage from the moment it is sent. A final answer from the server removes it.
+ * An unknown outcome (a network error, a 5xx) keeps it, so the next open of the form sends the same request id, and the server
+ * creates the issue at most once. While it is kept, each edit to the form updates its content (never its id), so the next open
+ * shows what the person last typed.
+ */
+interface StoredRequest {
+  requestId: string;
+  title: string;
+  answers: IntakeAnswers;
+}
+
+const REQUEST_ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
+/** The statuses that are final for a send: nothing was created, or the server has said what happened. A 201 is the success path. */
+const FINAL_STATUSES = new Set([400, 401, 403, 404, 409, 422, 429]);
+
+/** A new request id. A UUID where the browser has one (a secure context), otherwise a time-based id. Both fit the server's rule. */
+export function newRequestId(): string {
+  const uuid = globalThis.crypto?.randomUUID?.();
+  if (uuid) return uuid;
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2).padEnd(12, "0").slice(0, 12)}`;
+}
+
+function storageKey(owner: string, repo: string, slug: string): string {
+  return `open-project:intake:${owner}/${repo}/${slug}`;
+}
+
+function isStoredRequest(value: unknown): value is StoredRequest {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.requestId === "string" &&
+    REQUEST_ID_PATTERN.test(record.requestId) &&
+    typeof record.title === "string" &&
+    typeof record.answers === "object" &&
+    record.answers !== null &&
+    !Array.isArray(record.answers)
+  );
+}
+
+// Private browsing and blocked storage can throw on any access, so each one is guarded. Without storage the form still works.
+function readStored(key: string): StoredRequest | null {
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (raw === null) return null;
+    const value: unknown = JSON.parse(raw);
+    return isStoredRequest(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStored(key: string, value: StoredRequest): void {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // The send still goes ahead; it just cannot be restored after a reload.
+  }
+}
+
+function clearStored(key: string): void {
+  try {
+    sessionStorage.removeItem(key);
+  } catch {
+    // Nothing to clear when storage is unavailable.
+  }
+}
+
+/** True when a failed send has a final answer from the server, so nothing more is coming for it. */
+function isFinalFailure(err: unknown): boolean {
+  return err instanceof ApiError && FINAL_STATUSES.has(err.status);
+}
+
+/** The form state a stored request restores: its title, and each answer whose field the form still has, in the field's shape. */
+function restoredState(template: IntakeTemplateView, stored: StoredRequest): IntakeFormState {
+  const answers = initialAnswers(template);
+  for (const field of template.fields) {
+    if (field.type === "markdown") continue;
+    const value = Object.hasOwn(stored.answers, field.id) ? stored.answers[field.id] : undefined;
+    if (isListField(field)) {
+      if (Array.isArray(value) && value.every((label) => typeof label === "string")) answers[field.id] = value;
+    } else if (typeof value === "string") {
+      answers[field.id] = value;
+    }
+  }
+  return { title: stored.title, answers };
+}
+
 // ---- the tab ----
 
 export function IntakeTab({ owner, repo, info }: RepoProps) {
@@ -313,11 +403,20 @@ function IntakeForm({
   template,
   onBack,
 }: RepoProps & { template: IntakeTemplateView; onBack: () => void }) {
-  const [form, setForm] = useState<IntakeFormState>(() => initialState(template));
+  const key = sessionKey(owner, repo, template.slug);
+  const storeKey = storageKey(owner, repo, template.slug);
+  // A send that was never answered (the page was reloaded, or the connection dropped) is still in storage. Its id is used
+  // again, so the retry cannot create a second issue. Its title and answers are always restored, so resending the same content
+  // is the natural step. The notice about a restored request shows only when this session has no create for the form; a create
+  // that is still running shows its own state instead.
+  const [stored] = useState<StoredRequest | null>(() => readStored(storeKey));
+  const [restoring] = useState(() => stored !== null && !sessions.has(key));
+  const [requestId, setRequestId] = useState(() => stored?.requestId ?? newRequestId());
+  const [form, setForm] = useState<IntakeFormState>(() => (stored ? restoredState(template, stored) : initialState(template)));
+  const [restoredNotice, setRestoredNotice] = useState(restoring);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [visibilityNeeded, setVisibilityNeeded] = useState(false);
-  const key = sessionKey(owner, repo, template.slug);
   const [submitting, setSubmitting] = useState(() => sessions.get(key)?.status === "pending");
   const [created, setCreated] = useState<IntakeCreated | null>(() => {
     const session = sessions.get(key);
@@ -376,18 +475,37 @@ function IntakeForm({
     setFormError(null);
     setSubmitting(true);
     const body = toSubmitBody(template, form);
-    const pending = submitIntake(owner, repo, template.slug, { ...body, ...(confirm ? { visibilityConfirm: confirm } : {}) });
+    // Stored before the send, so a send that is never answered is still there when the form next opens. It holds the content as
+    // typed, which is what a reopened form shows.
+    writeStored(storeKey, { requestId, title: form.title, answers: form.answers });
+    const pending = submitIntake(owner, repo, template.slug, {
+      ...body,
+      requestId,
+      ...(confirm ? { visibilityConfirm: confirm } : {}),
+    });
     sessions.set(key, { status: "pending", promise: pending });
-    // The registry keeps the outcome whatever this form does: a created request is remembered, a failure is forgotten.
+    // The registry keeps the outcome whatever this form does: a created request is remembered, a failure is forgotten. The
+    // stored request follows the same outcome: a final answer removes it, an unknown one keeps it for the retry.
     pending.then(
-      (result) => sessions.set(key, { status: "created", created: result }),
-      () => sessions.delete(key),
+      (result) => {
+        sessions.set(key, { status: "created", created: result });
+        clearStored(storeKey);
+      },
+      (err: unknown) => {
+        sessions.delete(key);
+        if (isFinalFailure(err)) clearStored(storeKey);
+      },
     );
     try {
       const result = await pending;
       setVisibilityNeeded(false);
+      setRestoredNotice(false);
       setCreated(result);
     } catch (err) {
+      // A final answer ends the stored request, so the notice about it goes too.
+      if (isFinalFailure(err)) setRestoredNotice(false);
+      // A 409 says this id was used for other content, or that issues are off. The next send is a new request; the typed content stays.
+      if (err instanceof ApiError && err.status === 409) setRequestId(newRequestId());
       const fields = serverFieldErrors(err);
       if (fields) setErrors(fields);
       else if (err instanceof ApiError && err.body.gate === "visibility") setVisibilityNeeded(true);
@@ -398,17 +516,28 @@ function IntakeForm({
     }
   }
 
+  /** Applies an edit to the form. While a stored request exists, it takes the content just typed and keeps its id. */
+  function edit(next: IntakeFormState) {
+    setForm(next);
+    const stored = readStored(storeKey);
+    if (stored) writeStored(storeKey, { requestId: stored.requestId, title: next.title, answers: next.answers });
+  }
+
   function setAnswer(id: string, value: string | string[]) {
-    setForm((prev) => ({ ...prev, answers: { ...prev.answers, [id]: value } }));
+    edit({ ...form, answers: { ...form.answers, [id]: value } });
   }
 
   function submitAnother() {
     sessions.delete(key);
+    clearStored(storeKey);
     setCreated(null);
     setForm(initialState(template));
     setErrors({});
     setFormError(null);
     setVisibilityNeeded(false);
+    setRestoredNotice(false);
+    // The next request is a new one, so it gets its own id; the created issue must not answer for it.
+    setRequestId(newRequestId());
     setRound((n) => n + 1);
   }
 
@@ -470,7 +599,18 @@ function IntakeForm({
           void send(visibilityConfirmFor(info.visibility));
         }}
       >
-        <p className="muted">Fields marked (required) must be filled in.</p>
+        <div>
+          <p className="muted">Fields marked (required) must be filled in.</p>
+          {/* The status region is always in the DOM, so screen readers announce the notice when its text is added to it. The block
+              wrapper keeps the empty region from taking a row of the form's grid. */}
+          <div role="status">
+            {restoredNotice && (
+              <p className="muted">
+                Your last send did not get an answer, so the request may already exist. Check the repository's issues before you send it again.
+              </p>
+            )}
+          </div>
+        </div>
         {summary.length > 0 && (
           <div className="intake-summary" role="alert" tabIndex={-1} ref={summaryRef}>
             <p className="intake-summary-title">Check the highlighted fields.</p>
@@ -495,7 +635,7 @@ function IntakeForm({
               maxLength={TITLE_MAX}
               aria-invalid={titleError ? true : undefined}
               aria-describedby={titleError ? titleErrorId : undefined}
-              onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+              onChange={(e) => edit({ ...form, title: e.target.value })}
             />
           </div>
           {titleError && (

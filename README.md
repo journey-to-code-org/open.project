@@ -81,6 +81,7 @@ and **not built**. Decision numbers (D1, D23, ...) refer to section 9 of [docs/d
 5. **More**: built, live-verify later. Epics via sub-issues, sprint planning, analytics, Slack and Teams outbound notifications, explicit automation workflows ([ADR 0011](docs/adr/0011-workflows.md)). Inbound Slack or Teams commands are not built (D18).
 6. **Trackers: Jira, Linear and any tool through a webhook bridge**: built, live-verify later. A ticket that matches a route becomes a GitHub draft, issue or discussion, created as the GitHub person linked to the ticket's creator, and the ticket stays linked to that item. GitHub changes move the linked ticket's status on every route. A status change in the ticket reaches the board's Status field only on a route with `syncStatus`. When a linked issue or discussion is closed, answered or reopened, the ticket gets one short comment with the item's kind, number and link only; drafts get none. Not synced: comments, labels, assignees, priorities, due dates, title edits after creation, and deletions. See [docs/tracker-setup.md](docs/tracker-setup.md) and [ADR 0012](docs/adr/0012-trackers-are-adapters.md).
 7. **Request forms**: built, live-verify later. Clients fill in a repository's GitHub issue forms from the Requests tab, and each submission becomes a GitHub issue created as the client. See [docs/intake-forms.md](docs/intake-forms.md).
+8. **Calendar feed**: built, live-verify later. A personal ICS link shows milestone due dates and iteration dates for the repositories and boards you name, and nothing else. See [docs/calendar-feed.md](docs/calendar-feed.md).
 
 potomac-hq release flow: built, live-verify later. The PR queue for `staging`, CI status, merge gates, release view, changelog PRs, release PRs and deploy status are built. Nothing has been run against potomac-hq yet: reads are checked first, after the App is installed there. Changelog and release PRs run only after owner approval. Merges are never tested on potomac-hq.
 
@@ -94,7 +95,6 @@ Engineering:
 Not built:
 
 - Linking HQ's internal tasks to GitHub: needs an owner decision (D1).
-- Calendar feed (an ICS subscription of milestone and iteration dates): not built. Its contents need the owner's decision.
 - Release preparation (`npm version`): not owned by the app; stays a local step (D35).
 - A browser pass for keyboard order, colour contrast at 360 px and screen-reader output: the DOM and axe checks run in `npm test`, but jsdom has no layout, so these stay manual (D44, LV11).
 

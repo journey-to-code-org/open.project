@@ -55,6 +55,8 @@ export interface IntakeSubmission {
   title: string;
   answers: IntakeAnswers;
   visibilityConfirm?: "PUBLIC";
+  /** The client's id for this request, kept until its outcome is known. The server creates at most one issue per id. */
+  requestId?: string;
 }
 
 /** A 400 from the intake route. `errors` maps each failing field id (and "title") to its message. */

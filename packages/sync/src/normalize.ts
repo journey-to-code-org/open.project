@@ -95,8 +95,8 @@ const DEFAULT_ACTION: Record<string, string> = {
   push: "pushed",
 };
 
-/** Subjects shown in Discord (DESIGN.md 2.1, 3.9). */
-const DISCORD_SUBJECTS: ReadonlySet<Subject> = new Set<Subject>(["project_item", "pull_request", "check_run", "check_suite"]);
+/** Subjects shown in Discord (DESIGN.md 2.1, 3.9). Releases go to channels that track the repository (D45). */
+const DISCORD_SUBJECTS: ReadonlySet<Subject> = new Set<Subject>(["project_item", "pull_request", "check_run", "check_suite", "release"]);
 
 function asObject(v: unknown): Json | null {
   return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Json) : null;

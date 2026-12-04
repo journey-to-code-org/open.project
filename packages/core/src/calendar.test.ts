@@ -279,10 +279,10 @@ describe("rule 4: collectCalendarEvents", () => {
     expect(result.events.map((e) => e.uid)).toEqual(["milestone-MI_dated@open-project"]);
   });
 
-  it("passes the limit of 50 to listMilestones, for OPEN milestones", async () => {
+  it("reads up to 500 OPEN milestones per repository, past the first page of 100", async () => {
     const listMilestones = vi.fn(async () => []);
     await collectCalendarEvents(gateways({ listMilestones }), { repos: ["open-project/web"], boards: [] });
-    expect(listMilestones).toHaveBeenCalledWith("open-project", "web", "OPEN", 50);
+    expect(listMilestones).toHaveBeenCalledWith("open-project", "web", "OPEN", 500);
   });
 
   it("gives a 14-day iteration an all-day event from its first day to the day after its last, across a month end", async () => {

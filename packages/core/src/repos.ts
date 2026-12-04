@@ -9,6 +9,7 @@ import {
   LIST_DEPLOYMENTS,
   LIST_LABELS,
   LIST_MILESTONES,
+  RELEASE_BY_ID,
   LIST_REPOS,
   ORG_MEMBERS,
   READ_FILE,
@@ -18,6 +19,7 @@ import {
   REPO_LABEL_ID,
   UPDATE_LABEL,
 } from "./repos-queries";
+import { pageAll, type PageInfoLike } from "./graphql";
 import { GitHubRequestError, type RestFn, type RestResponse } from "./rest";
 import { NotFoundError, type Actor, type CheckItem, type CheckSummary, type GraphQLFn } from "./types";
 
@@ -43,6 +45,19 @@ export interface Label {
 }
 
 /** dueOn is a DateTime (schema:17296). openIssues is openIssueCount (schema:17334), closedIssues is closedIssueCount (schema:17279). */
+/** A release as the Discord notice needs it (D45). No body: release notes are not copied anywhere. */
+export interface ReleaseInfo {
+  id: string;
+  name: string | null;
+  tagName: string;
+  url: string;
+  isDraft: boolean;
+  isPrerelease: boolean;
+  isLatest: boolean;
+  publishedAt: string | null;
+  repositoryId: string;
+}
+
 export interface MilestoneInfo {
   id: string;
   number: number;
@@ -308,16 +323,42 @@ export class RepoGateway {
     await this.gql(DELETE_LABEL, { input: { id: labelId } });
   }
 
-  async listMilestones(owner: string, name: string, state: "OPEN" | "CLOSED" | "ALL", first = 50): Promise<MilestoneInfo[]> {
+  /**
+   * Milestones, newest first as GitHub orders them, up to `max` (default 50). Pages of 100 are followed until `max`, so
+   * a repository with more than 100 milestones is read past the first page.
+   */
+  async listMilestones(owner: string, name: string, state: "OPEN" | "CLOSED" | "ALL", max = 50): Promise<MilestoneInfo[]> {
     const states = state === "ALL" ? null : [state];
-    const data = await this.gql<{ repository: { milestones: { nodes: (RawMilestone | null)[] } } | null }>(LIST_MILESTONES, {
-      owner,
-      name,
-      states,
-      first,
-    });
-    if (!data.repository) throw new NotFoundError(`Repository ${owner}/${name}`);
-    return data.repository.milestones.nodes.filter((m): m is RawMilestone => m !== null).map(toMilestone);
+    const raw = await pageAll<RawMilestone | null>(async (after) => {
+      const data = await this.gql<{ repository: { milestones: { nodes: (RawMilestone | null)[]; pageInfo: PageInfoLike } } | null }>(LIST_MILESTONES, {
+        owner,
+        name,
+        states,
+        first: Math.min(100, max),
+        after,
+      });
+      if (!data.repository) throw new NotFoundError(`Repository ${owner}/${name}`);
+      return data.repository.milestones;
+    }, max);
+    return raw.filter((m): m is RawMilestone => m !== null).map(toMilestone);
+  }
+
+  /** A release by node id (D45), or null when it is not a release this identity can read. */
+  async getReleaseByNodeId(id: string): Promise<ReleaseInfo | null> {
+    const data = await this.gql<{ node: (Omit<ReleaseInfo, "repositoryId"> & { repository: { id: string } }) | Record<string, never> | null }>(RELEASE_BY_ID, { id });
+    const n = data.node;
+    if (!n || !("tagName" in n)) return null;
+    return {
+      id: n.id,
+      name: n.name ?? null,
+      tagName: n.tagName,
+      url: n.url,
+      isDraft: n.isDraft,
+      isPrerelease: n.isPrerelease,
+      isLatest: n.isLatest,
+      publishedAt: n.publishedAt ?? null,
+      repositoryId: n.repository.id,
+    };
   }
 
   /** REST (no GraphQL milestone mutation exists; DESIGN.md D15). */

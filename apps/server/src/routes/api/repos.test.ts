@@ -279,7 +279,7 @@ describe("labels", () => {
 });
 
 describe("milestones", () => {
-  const list = { repository: { milestones: { nodes: [] } } };
+  const list = { repository: { milestones: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } };
 
   it("reads milestones through GraphQL with the state filter", async () => {
     const { call, gql } = await start({ ListMilestones: [list, list] });

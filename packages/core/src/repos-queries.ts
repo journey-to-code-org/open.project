@@ -122,9 +122,13 @@ export const DELETE_LABEL = /* GraphQL */ `
 `;
 
 export const LIST_MILESTONES = /* GraphQL */ `
-  query ListMilestones($owner: String!, $name: String!, $states: [MilestoneState!], $first: Int!) {
+  query ListMilestones($owner: String!, $name: String!, $states: [MilestoneState!], $first: Int!, $after: String) {
     repository(owner: $owner, name: $name) {
-      milestones(first: $first, states: $states) {
+      milestones(first: $first, after: $after, states: $states) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
         nodes {
           id
           number
@@ -303,6 +307,27 @@ export const LIST_DEPLOYMENTS = /* GraphQL */ `
             state
             environmentUrl
           }
+        }
+      }
+    }
+  }
+`;
+
+/** A release, read by its node id for the Discord release notice (D45). Its repository comes along to check the mapping. */
+export const RELEASE_BY_ID = /* GraphQL */ `
+  query ReleaseById($id: ID!) {
+    node(id: $id) {
+      ... on Release {
+        id
+        name
+        tagName
+        url
+        isDraft
+        isPrerelease
+        isLatest
+        publishedAt
+        repository {
+          id
         }
       }
     }

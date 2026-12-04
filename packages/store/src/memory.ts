@@ -21,6 +21,7 @@ import type {
   TrackerProvider,
   UserRecord,
 } from "./types";
+import { CalendarFeedLimitError } from "./types";
 
 const DAY_MS = 86_400_000;
 /** How long a pending tracker creation waits for its creator to link an account (ADR 0012). */
@@ -634,8 +635,14 @@ export class MemoryStore implements Store {
 
   // ---- Calendar feeds (the calendar contract). The token never reaches the store: only its hash does. ----
 
-  async createCalendarFeed(githubId: number, tokenHash: string, label: string, sources: CalendarFeedSources): Promise<CalendarFeedInfo> {
+  async createCalendarFeed(githubId: number, tokenHash: string, label: string, sources: CalendarFeedSources, options: { maxActive?: number } = {}): Promise<CalendarFeedInfo> {
     this.requireKnownUser(githubId);
+    // No await before the insert below, so the count and the insert cannot interleave with another create.
+    if (options.maxActive !== undefined) {
+      let active = 0;
+      for (const f of this.calendarFeeds.values()) if (f.info.githubId === githubId && f.revokedAt === null) active++;
+      if (active >= options.maxActive) throw new CalendarFeedLimitError(options.maxActive);
+    }
     // The unique token_hash column refuses a second feed with the same hash, so the store refuses it too.
     for (const f of this.calendarFeeds.values()) {
       if (f.tokenHash === tokenHash) throw new Error("calendar feed token hash is already in use");

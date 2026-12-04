@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import type { AutomationRule, ChatChannel, DiscordSchedule, OutboxEvent, Store, TrackerLink } from "./types";
+import { CalendarFeedLimitError, type AutomationRule, type ChatChannel, type DiscordSchedule, type OutboxEvent, type Store, type TrackerLink } from "./types";
 import { hashSecret } from "./crypto";
 
 /**
@@ -939,6 +939,22 @@ export function runStoreContract(label: string, open: () => Promise<StoreHandle>
         expect(await s.calendarFeedForToken(token)).toBeNull();
         // The same hash cannot back a second feed.
         await expect(s.createCalendarFeed(7, hash, "Again", sources)).rejects.toThrow();
+      });
+
+      it("holds the active-feed limit when creates run at once, and counts only active feeds", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        const attempts = Array.from({ length: 6 }, (_, i) => s.createCalendarFeed(7, hashSecret(`race-${i}`), `Feed ${i}`, sources, { maxActive: 3 }));
+        const results = await Promise.allSettled(attempts);
+        expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(3);
+        const refused = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+        expect(refused).toHaveLength(3);
+        for (const r of refused) expect(r.reason).toBeInstanceOf(CalendarFeedLimitError);
+        expect(await s.listCalendarFeeds(7)).toHaveLength(3);
+        // A revoked feed frees its place.
+        const [first] = await s.listCalendarFeeds(7);
+        expect(await s.revokeCalendarFeed(7, first!.id)).toBe(true);
+        await expect(s.createCalendarFeed(7, hashSecret("after-revoke"), "After", sources, { maxActive: 3 })).resolves.toMatchObject({ label: "After" });
       });
 
       it("calendarFeedForToken resolves an active feed's hash and returns null for an unknown hash", async () => {

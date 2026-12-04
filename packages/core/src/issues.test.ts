@@ -292,3 +292,23 @@ describe("IssueGateway comments and sub-issues", () => {
     expect(calls[2]?.vars).toEqual({ issueId: "I_1", subIssueId: "I_6" });
   });
 });
+
+describe("IssueGateway.findCreatedWithMarker (intake resend recovery)", () => {
+  it("asks for the person's issues since the time given, and matches on the marker in the body", async () => {
+    const node = (number: number, body: string, createdAt = "2026-12-04T05:00:00Z") => ({ number, url: `https://github.com/o/r/issues/${number}`, body, createdAt });
+    const { fn, calls } = fakeGql({
+      RecentIssuesBy: [
+        { repository: { issues: { nodes: [node(3, "nothing"), null, node(2, "text\n\n<!-- open-project-request abc -->")] } } },
+        { repository: { issues: { nodes: [node(4, "<!-- open-project-request abc -->", "2026-12-01T00:00:00Z")] } } },
+        { repository: null },
+      ],
+    });
+    const gw = new IssueGateway(fn);
+    const since = "2026-12-03T06:00:00.000Z";
+    expect(await gw.findCreatedWithMarker("o", "r", "mikey", since, "<!-- open-project-request abc -->")).toEqual({ number: 2, url: "https://github.com/o/r/issues/2" });
+    expect(calls[0]?.vars).toEqual({ owner: "o", name: "r", createdBy: "mikey", since, first: 50 });
+    // An issue created before `since` does not count, even when its body carries the marker.
+    expect(await gw.findCreatedWithMarker("o", "r", "mikey", since, "<!-- open-project-request abc -->")).toBeNull();
+    await expect(gw.findCreatedWithMarker("o", "r", "mikey", since, "x")).rejects.toThrow(/not found/);
+  });
+});

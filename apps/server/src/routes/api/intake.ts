@@ -1,4 +1,5 @@
 import { checkIntake, GitHubRequestError, GraphQLRequestError, InvalidInputError, NotFoundError, parseIntakeTemplate, type ActingGateways, type IntakeTemplate } from "@open-project/core";
+import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { actingFor, assertVisibilityConfirmed, repoParams, visibilityConfirm, type RepoPathParams } from "./repos";
 import type { ApiOptions } from "./shared";
@@ -17,6 +18,18 @@ interface IntakeResult {
   number: number;
   url: string;
   skipped: { labels: string[]; projects: string[] };
+  /** True when no issue was created because an earlier attempt with this request id already made it. */
+  recovered?: boolean;
+}
+
+/**
+ * The marker a request leaves in the issue it creates: an HTML comment, hidden when GitHub renders the issue. It holds a
+ * hash of the person, the repository and the request id, never the request id itself, so it reveals nothing and cannot
+ * be guessed from another request. A resend finds the issue by this marker, even after a restart or a lost answer.
+ */
+export function intakeMarker(githubId: number, repoId: string, requestId: string): string {
+  const digest = createHash("sha256").update(`open-project-intake:${githubId}:${repoId}:${requestId}`).digest("hex").slice(0, 32);
+  return `<!-- open-project-request ${digest} -->`;
 }
 
 /** One create, remembered by its request id until it is 24 hours old. */
@@ -177,8 +190,23 @@ export async function intakeRoutes(app: FastifyInstance, opts: ApiOptions) {
       if (!check.ok) return reply.code(400).send({ error: "Check the highlighted fields.", errors: check.errors });
       assertVisibilityConfirmed(repo, req.body.visibilityConfirm);
 
+      const { requestId } = req.body;
+      // A request id marks the issue (intakeMarker), and the person's issues are searched for that marker before a create
+      // and after a create that fails, so a resend after a lost answer finds the issue instead of making a second one.
+      const marker = requestId === undefined ? null : intakeMarker(req.githubId!, repo.id, requestId);
+      const login = marker ? ((await opts.store.getUser(req.githubId!))?.login ?? null) : null;
+      const findEarlier = async (): Promise<IntakeResult | null> => {
+        if (!marker || !login) return null;
+        const since = new Date(Date.now() - REQUEST_ID_TTL_MS).toISOString();
+        const found = await g.issues.findCreatedWithMarker(req.params.owner, req.params.repo, login, since, marker);
+        return found ? { number: found.number, url: found.url, skipped: { labels: [], projects: [] }, recovered: true } : null;
+      };
+
       // The creation, as the signed-in person (ADR 0003). No installation token writes it.
       const create = async (): Promise<IntakeResult> => {
+        const earlier = await findEarlier();
+        if (earlier) return earlier;
+
         // Labels: each distinct label the form names is looked up by its exact name. One that exists is applied; one that
         // does not is reported, never created.
         const labelIds: string[] = [];
@@ -198,16 +226,23 @@ export async function intakeRoutes(app: FastifyInstance, opts: ApiOptions) {
           else skippedProjects.push(ref);
         }
 
-        const issue = await g.issues.create(repo.id, {
-          title: check.title,
-          body: check.body,
-          ...(labelIds.length > 0 ? { labelIds } : {}),
-          ...(projectV2Ids.length > 0 ? { projectV2Ids } : {}),
-        });
+        let issue;
+        try {
+          issue = await g.issues.create(repo.id, {
+            title: check.title,
+            body: marker ? `${check.body}\n\n${marker}` : check.body,
+            ...(labelIds.length > 0 ? { labelIds } : {}),
+            ...(projectV2Ids.length > 0 ? { projectV2Ids } : {}),
+          });
+        } catch (err) {
+          // GitHub may have made the issue and lost the answer (a timeout, a 502). If the marker is there, that is the answer.
+          const found = await findEarlier().catch(() => null);
+          if (found) return found;
+          throw err;
+        }
         return { number: issue.number, url: issue.url, skipped: { labels: skippedLabels, projects: skippedProjects } };
       };
 
-      const { requestId } = req.body;
       if (requestId === undefined) return reply.code(201).send(await create());
 
       // One request id makes at most one issue. The key includes the signed-in person, so one person's id means nothing to

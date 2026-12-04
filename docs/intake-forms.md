@@ -105,10 +105,15 @@ in GitHub's order, can be used, and the other is listed as skipped. Give the two
   used are listed in plain words. The issue is still created.
 - Each request carries an id that the form keeps until the answer is known. If the person leaves the form, reloads
   the page, or the connection drops before an answer, sending again uses the same id, and the server answers from what
-  it remembers, so the request is not created a second time. The server remembers each id for 24 hours. Two limits
-  remain. A restart of the server inside that window could allow a second issue. And when GitHub itself fails to answer,
-  the issue may have been created even though the form shows an error, so check the repository's issues before sending
-  again.
+  it remembers, so the request is not created a second time. The server remembers each id for 24 hours.
+- The issue also carries a hidden marker: an HTML comment at the end of its body, `<!-- open-project-request <hash> -->`,
+  which GitHub does not show on the rendered issue. The hash is made from the person, the repository and the request id;
+  it holds none of them. Before it creates, and again after a create that fails, the server looks for an issue the
+  person opened in the last 24 hours with that marker, and answers with it. So a send after a server restart, or after
+  GitHub made the issue but the answer was lost (a timeout or a 502), finds the issue instead of making a second one,
+  and the form says an earlier send had already created it. The search reads the person's 50 most recent issues in the
+  repository; someone who opens more than 50 issues there within a day could still get a second one. Anyone reading the
+  issue's raw Markdown sees the marker.
 - If the server refuses a request because its id was already used for different answers, or because issues are turned
   off, the form keeps what the person typed and gives the server's message. The next send uses a new id.
 

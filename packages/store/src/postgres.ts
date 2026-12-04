@@ -23,6 +23,7 @@ import type {
   TrackerProvider,
   UserRecord,
 } from "./types";
+import { CalendarFeedLimitError } from "./types";
 
 const DAY_MS = 86_400_000;
 /** How long a pending tracker creation waits for its creator to link an account (ADR 0012). */
@@ -772,14 +773,33 @@ export class PostgresStore implements Store {
 
   // ---- Calendar feeds (the calendar contract). The token never reaches the store: only its hash, in token_hash. ----
 
-  async createCalendarFeed(githubId: number, tokenHash: string, label: string, sources: CalendarFeedSources): Promise<CalendarFeedInfo> {
-    const r = await this.pool.query(
-      `INSERT INTO calendar_feeds (id, github_id, token_hash, label, repos, boards)
+  async createCalendarFeed(githubId: number, tokenHash: string, label: string, sources: CalendarFeedSources, options: { maxActive?: number } = {}): Promise<CalendarFeedInfo> {
+    const insert = `INSERT INTO calendar_feeds (id, github_id, token_hash, label, repos, boards)
        VALUES ($1, $2, $3, $4, $5::text[], $6::text[])
-       RETURNING ${CALENDAR_FEED_COLUMNS}`,
-      [randomId(), githubId, tokenHash, label, sources.repos, sources.boards],
-    );
-    return rowToCalendarFeed(r.rows[0]);
+       RETURNING ${CALENDAR_FEED_COLUMNS}`;
+    const values = [randomId(), githubId, tokenHash, label, sources.repos, sources.boards];
+    if (options.maxActive === undefined) return rowToCalendarFeed((await this.pool.query(insert, values)).rows[0]);
+
+    // The person's user row is locked for the count and the insert, so creates for one person run one at a time and
+    // the limit holds under concurrency. The row exists: calendar_feeds.github_id references it.
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT 1 FROM github_users WHERE github_id = $1 FOR UPDATE", [githubId]);
+      const count = await client.query("SELECT count(*)::int AS n FROM calendar_feeds WHERE github_id = $1 AND revoked_at IS NULL", [githubId]);
+      if ((count.rows[0]?.n ?? 0) >= options.maxActive) {
+        await client.query("ROLLBACK");
+        throw new CalendarFeedLimitError(options.maxActive);
+      }
+      const r = await client.query(insert, values);
+      await client.query("COMMIT");
+      return rowToCalendarFeed(r.rows[0]);
+    } catch (err) {
+      if (!(err instanceof CalendarFeedLimitError)) await client.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
   }
   async listCalendarFeeds(githubId: number): Promise<CalendarFeedInfo[]> {
     const r = await this.pool.query(

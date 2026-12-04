@@ -570,6 +570,7 @@ function IntakeForm({
               `Issue #${created.number}.`
             )}
           </p>
+          {created.recovered && <p className="muted">An earlier send of this request had already created this issue, so no second issue was made.</p>}
           {skippedNotes(created.skipped).map((note) => (
             <p key={note} className="muted">
               {note}

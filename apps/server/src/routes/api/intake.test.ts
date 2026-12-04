@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { buildApp } from "../../app";
 import { LiveFeed } from "../../live-feed";
 import { createFakeGitHubPort } from "../../testing/fake-github";
+import { intakeMarker } from "./intake";
 
 const USER = 7;
 const BASE = "/api/repos/acme/widgets";
@@ -89,12 +90,19 @@ function fakeGateways(setup: Setup = {}) {
         return id;
       }),
     },
-    issues: { create: vi.fn(async () => ({ id: "I_9", number: 41, url: ISSUE_URL })) },
+    issues: {
+      create: vi.fn(async (_repoId: string, _input: { title: string; body?: string }) => ({ id: "I_9", number: 41, url: ISSUE_URL })),
+      findCreatedWithMarker: vi.fn(async (_o: string, _n: string, _login: string, _since: string, _marker: string): Promise<{ number: number; url: string } | null> => null),
+    },
   };
 }
 
 async function start(gateways: ReturnType<typeof fakeGateways>, sessionTtlMs = 60_000) {
   const store = new MemoryStore();
+  // The signed-in person is known to the store, as after sign-in: the resend lookup searches their issues by login.
+  for (const githubId of [USER, 8]) {
+    await store.upsertUser({ githubId, login: `user-${githubId}`, tokens: { accessToken: "t", accessTokenExpiresAt: null, refreshToken: null, refreshTokenExpiresAt: null } });
+  }
   const forUser = vi.fn(async () => gateways as unknown as ActingGateways);
   const app = await buildApp({
     store,
@@ -476,5 +484,59 @@ describe("POST /api/repos/:owner/:repo/intake/:slug", () => {
       payload: JSON.stringify(SUBMIT),
     });
     expect(res.statusCode).toBe(401);
+  });
+});
+
+describe("intake resend recovery (a create whose answer was lost)", () => {
+  const REQUEST_ID = "req-7f3a9c10";
+  const SUBMIT_URL = `${BASE}/intake/request`;
+  it("marks the issue with a hidden hash of the person, the repository and the request id, never the id itself", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+    const { post } = await start(gateways);
+    expect((await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID })).statusCode).toBe(201);
+    const body = gateways.issues.create.mock.calls[0]![1].body ?? "";
+    const marker = intakeMarker(USER, "R_1", REQUEST_ID);
+    expect(body.endsWith(`\n\n${marker}`)).toBe(true);
+    expect(body).not.toContain(REQUEST_ID);
+    expect(marker).toMatch(/^<!-- open-project-request [0-9a-f]{32} -->$/);
+    expect(intakeMarker(8, "R_1", REQUEST_ID)).not.toBe(marker);
+    expect(gateways.issues.findCreatedWithMarker).toHaveBeenCalledWith("acme", "widgets", `user-${USER}`, expect.any(String), marker);
+  });
+
+  it("answers with the issue GitHub made when the create failed after making it, and creates nothing more", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+    gateways.issues.create.mockRejectedValueOnce(new GitHubRequestError(502, "GitHub timed out"));
+    // Nothing before the create; the issue is there when the failure is checked.
+    gateways.issues.findCreatedWithMarker.mockResolvedValueOnce(null).mockResolvedValueOnce({ number: 41, url: ISSUE_URL });
+    const { post } = await start(gateways);
+    const res = await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toEqual({ number: 41, url: ISSUE_URL, skipped: { labels: [], projects: [] }, recovered: true });
+    expect(gateways.issues.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("finds the earlier issue on a resend after a restart, when the server no longer remembers the request id", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+    gateways.issues.findCreatedWithMarker.mockResolvedValue({ number: 41, url: ISSUE_URL });
+    const { post } = await start(gateways);
+    const res = await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID });
+    expect(res.json()).toMatchObject({ number: 41, recovered: true });
+    expect(gateways.issues.create).not.toHaveBeenCalled();
+  });
+
+  it("keeps GitHub's error when the failed create left no issue, or the lookup fails too", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+    gateways.issues.create.mockRejectedValue(new GitHubRequestError(502, "GitHub is down"));
+    gateways.issues.findCreatedWithMarker.mockResolvedValueOnce(null).mockRejectedValueOnce(new GitHubRequestError(502, "still down"));
+    const { post } = await start(gateways);
+    expect((await post(SUBMIT_URL, { ...SUBMIT, requestId: REQUEST_ID })).statusCode).toBe(502);
+  });
+
+  it("does not search without a request id", async () => {
+    const gateways = fakeGateways({ forms: [{ slug: "request", text: FORM }] });
+    const { post } = await start(gateways);
+    expect((await post(SUBMIT_URL, SUBMIT)).statusCode).toBe(201);
+    expect(gateways.issues.findCreatedWithMarker).not.toHaveBeenCalled();
+    expect(gateways.issues.create.mock.calls[0]![1].body).not.toContain("open-project-request");
   });
 });

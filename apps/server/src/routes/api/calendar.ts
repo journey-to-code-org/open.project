@@ -1,5 +1,5 @@
 import { InvalidInputError, NotFoundError, parseBoardRef, parseRepoRef } from "@open-project/core";
-import { hashSecret, type CalendarFeedInfo, type CalendarFeedSources } from "@open-project/store";
+import { CalendarFeedLimitError, hashSecret, type CalendarFeedInfo, type CalendarFeedSources } from "@open-project/store";
 import { randomBytes } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { ApiOptions } from "./shared";
@@ -132,12 +132,16 @@ export async function calendarRoutes(app: FastifyInstance, opts: CalendarRouteOp
   app.post<{ Body: FeedBody }>("/api/calendar/feeds", { schema: { body: feedBody } }, async (req, reply) => {
     const githubId = req.githubId!;
     const input = parseFeedInput(req.body);
-    if ((await store.listCalendarFeeds(githubId)).length >= MAX_ACTIVE_FEEDS) {
-      throw new InvalidInputError(`You can have at most ${MAX_ACTIVE_FEEDS} calendar feeds`);
-    }
-    // The token is shown once, in this response. The store receives only its hash.
+    // The token is shown once, in this response. The store receives only its hash. The store counts and inserts in one
+    // step, so two creates at once cannot pass the limit together.
     const token = randomBytes(32).toString("base64url");
-    const feed = await store.createCalendarFeed(githubId, hashSecret(token), input.label, input.sources);
+    let feed;
+    try {
+      feed = await store.createCalendarFeed(githubId, hashSecret(token), input.label, input.sources, { maxActive: MAX_ACTIVE_FEEDS });
+    } catch (err) {
+      if (err instanceof CalendarFeedLimitError) throw new InvalidInputError(err.message);
+      throw err;
+    }
     return reply.code(201).send({ feed: toCalendarFeedView(feed), url: `${publicUrl}/calendar/${token}.ics` });
   });
 

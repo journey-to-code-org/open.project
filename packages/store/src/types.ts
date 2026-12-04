@@ -214,6 +214,14 @@ export interface CalendarFeedSources {
  * A calendar feed as the store returns it. The token is not in this shape, and neither is its hash: the server shows the
  * token once, and the store keeps only the hash, which calendarFeedForToken looks up (the calendar contract).
  */
+/** A create would take the person past their limit of active calendar feeds. */
+export class CalendarFeedLimitError extends Error {
+  constructor(public readonly maxActive: number) {
+    super(`You can have at most ${maxActive} calendar feeds`);
+    this.name = "CalendarFeedLimitError";
+  }
+}
+
 export interface CalendarFeedInfo {
   id: string;
   /** The person who owns the feed. */
@@ -411,7 +419,11 @@ export interface Store {
 
   // Calendar feeds: a person's personal iCalendar subscription (the calendar contract). The store never receives the
   // token. It receives only the token's SHA-256, and a revoked feed keeps its row but stops resolving.
-  createCalendarFeed(githubId: number, tokenHash: string, label: string, sources: CalendarFeedSources): Promise<CalendarFeedInfo>;
+  /**
+   * With `maxActive`, the count of the person's active feeds and the insert are one step: a create that would make more
+   * than `maxActive` active feeds throws CalendarFeedLimitError, however many creates run at once.
+   */
+  createCalendarFeed(githubId: number, tokenHash: string, label: string, sources: CalendarFeedSources, options?: { maxActive?: number }): Promise<CalendarFeedInfo>;
   /** The person's active feeds, newest first. Revoked feeds are left out. */
   listCalendarFeeds(githubId: number): Promise<CalendarFeedInfo[]>;
   /** The active feed a token hash belongs to, or null for an unknown or a revoked hash. */

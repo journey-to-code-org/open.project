@@ -27,8 +27,8 @@ open.project can take that long to appear.
 ## What it contains
 
 - **Milestones:** the open milestones with a due date in each repository you named. Each event has the milestone's
-  title, its due date, and the count of open and closed issues in its description. The server reads at most the first
-  50 open milestones of a repository, so a repository with more than that may not show all of its dated milestones.
+  title, its due date, and the count of open and closed issues in its description. The server reads up to 500 open
+  milestones of a repository, in pages of 100, so only a repository with more than 500 open milestones may miss some.
 - **Iterations:** every iteration field on each board you named, as all-day events from the iteration's start date for
   its length. A board keeps at most its 60 most recent iterations.
 - **Read as you:** GitHub decides what you can see. A repository or board you cannot read contributes nothing.
@@ -42,7 +42,8 @@ open.project can take that long to appear.
   revoked feed can linger in them for a while.
 - If open.project cannot read GitHub for you (for example, your sign-in has expired), the feed says it is unavailable
   until you sign in again. Your calendar app keeps the last copy it fetched.
-- You can have up to 10 feeds.
+- You can have up to 10 feeds. The server counts your feeds and adds the new one in a single step, so the limit holds
+  even when several creates arrive at once.
 
 ## Editing
 

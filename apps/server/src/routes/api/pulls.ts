@@ -551,6 +551,40 @@ export async function pullRoutes(app: FastifyInstance, opts: PullRouteOptions) {
   );
 
   /**
+   * Labels and milestone on a pull request (D46). labelIds replaces the set, as on issues; milestoneId null clears it.
+   * A merged pull request still takes labels, as on GitHub. A PUBLIC repository needs visibilityConfirm (rule 6).
+   */
+  app.patch<{ Params: PullParams; Body: { labelIds?: string[]; milestoneId?: string | null } & Confirmable }>(
+    "/api/repos/:owner/:repo/pulls/:number",
+    {
+      schema: {
+        params: pullParams,
+        body: {
+          ...objectOf({
+            // The whole replacement set, so it must fit GitHub's limit of 100 labels, as on issues.
+            labelIds: { type: "array", maxItems: 100, uniqueItems: true, items: fragments.node },
+            milestoneId: { ...fragments.node, type: ["string", "null"] },
+            visibilityConfirm,
+          }),
+          anyOf: [{ required: ["labelIds"] }, { required: ["milestoneId"] }],
+        },
+      },
+    },
+    async (req, reply) => {
+      const { owner, repo, number } = req.params;
+      const g = await gw(req);
+      const [pull, info] = await Promise.all([g.pulls.get(owner, repo, number), g.repos.getRepo(owner, repo)]);
+      requireVisibilityConfirm(info, req.body.visibilityConfirm);
+      const { labelIds, milestoneId } = req.body;
+      await g.pulls.updateMeta(pull.id, {
+        ...(labelIds !== undefined ? { labelIds } : {}),
+        ...(milestoneId !== undefined ? { milestoneId } : {}),
+      });
+      return reply.code(204).send();
+    },
+  );
+
+  /**
    * Merges the base into the head with expectedHeadOid. Refused for staging into main (staging is never
    * updated from main here; critic 2 item 22) and where REPO_GATES denies branch writes (rule 29).
    */

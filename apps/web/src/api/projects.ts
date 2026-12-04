@@ -1,4 +1,4 @@
-import type { Actor, FieldValueInput, Project, ProjectItem, ProjectSummary } from "@open-project/core";
+import type { Actor, FieldForEdit, FieldValueInput, IterationEditRequest, OptionEditRequest, Project, ProjectItem, ProjectSummary } from "@open-project/core";
 import { path, request } from "./client";
 
 // Project routes (DESIGN.md 5.1; WP-WEB-PROJECTS). Every call acts as the signed-in person.
@@ -100,6 +100,21 @@ export function moveItem(projectId: string, itemId: string, afterItemId: string 
 
 export function renameField(projectId: string, fieldId: string, name: string): Promise<void> {
   return request("PATCH", path("/api/projects/:id/fields/:fieldId", { id: projectId, fieldId }), { name });
+}
+
+/** A field with option colours and descriptions, and every iteration with completed ones (D21, D47). */
+export function fieldForEdit(projectId: string, fieldId: string): Promise<FieldForEdit> {
+  return request("GET", path("/api/projects/:id/fields/:fieldId/edit", { id: projectId, fieldId }));
+}
+
+/** Replaces a select field's options. 409 when they changed on GitHub since they were read. */
+export function updateFieldOptions(projectId: string, fieldId: string, input: OptionEditRequest): Promise<{ removed: string[] }> {
+  return request("PUT", path("/api/projects/:id/fields/:fieldId/options", { id: projectId, fieldId }), input);
+}
+
+/** Replaces the iterations that are not completed. 409 when they changed on GitHub since they were read. */
+export function updateFieldIterations(projectId: string, fieldId: string, input: IterationEditRequest): Promise<{ removed: string[] }> {
+  return request("PUT", path("/api/projects/:id/fields/:fieldId/iterations", { id: projectId, fieldId }), input);
 }
 
 export function deleteField(projectId: string, fieldId: string): Promise<void> {

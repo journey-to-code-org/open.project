@@ -522,6 +522,18 @@ export class PullGateway {
     }
   }
 
+  /**
+   * Labels and milestone (D46). `labelIds` replaces the whole label set; `milestoneId: null` clears the milestone.
+   * A key left out is not sent, so GitHub leaves that part alone. Both left out is refused before any call.
+   */
+  async updateMeta(pullId: string, input: { labelIds?: string[]; milestoneId?: string | null }): Promise<void> {
+    const vars: Record<string, unknown> = { pullRequestId: pullId };
+    if (input.labelIds !== undefined) vars.labelIds = input.labelIds;
+    if (input.milestoneId !== undefined) vars.milestoneId = input.milestoneId;
+    if (Object.keys(vars).length === 1) throw new Error("Send labelIds or milestoneId");
+    await this.gql(Q.UPDATE_PULL_META, { input: vars });
+  }
+
   async setState(pullId: string, state: "OPEN" | "CLOSED"): Promise<void> {
     if (state === "OPEN") {
       await this.gql(Q.REOPEN_PULL, { input: { pullRequestId: pullId } });

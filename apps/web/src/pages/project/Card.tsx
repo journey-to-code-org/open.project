@@ -24,7 +24,7 @@ export interface CardProps {
 }
 
 /**
- * One item on the board. Labels and milestone are read-only here (D46). Every control is a native element
+ * One item on the board. Labels and milestone are read-only here; they are edited on the issue or pull request page (D46). Every control is a native element
  * with a label, so the card works with a keyboard: "Move to" changes the column, and Move up and Move down
  * reorder inside the column, the same writes a drag makes.
  */

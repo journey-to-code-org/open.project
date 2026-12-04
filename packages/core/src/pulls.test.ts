@@ -518,6 +518,33 @@ describe("pull request state writes", () => {
   });
 });
 
+describe("PullGateway.updateMeta (D46)", () => {
+  it("replaces labels and sets or clears the milestone, sending only the keys given", async () => {
+    const { fn, calls } = fakeGql({
+      UpdatePullMeta: [
+        { updatePullRequest: { pullRequest: { id: "PR_7" } } },
+        { updatePullRequest: { pullRequest: { id: "PR_7" } } },
+        { updatePullRequest: { pullRequest: { id: "PR_7" } } },
+      ],
+    });
+    const gw = new PullGateway(fn);
+    await gw.updateMeta("PR_7", { labelIds: ["L1", "L2"] });
+    await gw.updateMeta("PR_7", { milestoneId: "M1" });
+    await gw.updateMeta("PR_7", { labelIds: [], milestoneId: null });
+    expect(calls.map((c) => c.vars)).toEqual([
+      { input: { pullRequestId: "PR_7", labelIds: ["L1", "L2"] } },
+      { input: { pullRequestId: "PR_7", milestoneId: "M1" } },
+      { input: { pullRequestId: "PR_7", labelIds: [], milestoneId: null } },
+    ]);
+  });
+
+  it("refuses a change with nothing in it before any call", async () => {
+    const { fn, calls } = fakeGql({});
+    await expect(new PullGateway(fn).updateMeta("PR_7", {})).rejects.toThrow("labelIds or milestoneId");
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("PullGateway.merge", () => {
   it("sends the method, expectedHeadOid and headline, and returns mergedAt", async () => {
     const { fn, calls } = fakeGql({

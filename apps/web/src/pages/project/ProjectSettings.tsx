@@ -6,6 +6,8 @@ import { Automations } from "./Automations";
 import { ChatChannels } from "./ChatChannels";
 import type { ProjectOps } from "./ops";
 import { TrackerAccounts, TrackerLinks } from "./TrackerLinks";
+import { FieldListEditor } from "./FieldListEditor";
+import { listEditing } from "./field-lists";
 import { fieldAdmin } from "./view-model";
 
 const OPTION_COLORS = ["GRAY", "BLUE", "GREEN", "YELLOW", "ORANGE", "RED", "PINK", "PURPLE"] as const;
@@ -129,8 +131,8 @@ function Fields({ project, ops }: { project: Project; ops: ProjectOps }) {
     <section className="pj-panel" aria-labelledby="pj-fields">
       <h2 id="pj-fields">Fields</h2>
       <p className="muted">
-        Custom fields can be renamed or deleted. Built-in fields such as Assignees, Labels and Milestone belong to GitHub, and Status drives the board columns, so they
-        are not changed here. Options cannot be edited after a field is created.
+        Custom fields can be renamed or deleted, and their options or iterations edited. Status drives the board columns, so it keeps its name, but its options
+        (the columns) can be edited. Built-in fields such as Assignees, Labels and Milestone belong to GitHub and are not changed here.
       </p>
       <ul className="pj-field-list">
         {project.fields.map((field) => (
@@ -177,7 +179,9 @@ function FieldRow({ field, project, ops, onDelete }: { field: ProjectField; proj
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(field.name);
   const [busy, setBusy] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   const admin = fieldAdmin(field, project);
+  const list = listEditing(field, project);
   const typeName = TYPE_NAME[field.dataType] ?? "Built-in";
 
   return (
@@ -224,8 +228,13 @@ function FieldRow({ field, project, ops, onDelete }: { field: ProjectField; proj
             <b>{field.name}</b> <span className="muted small">{typeName}</span>
             {admin.reason && <span className="muted small"> · {admin.reason}</span>}
           </span>
-          {(admin.rename || admin.remove) && (
+          {(admin.rename || admin.remove || list) && (
             <span className="pj-field-row-actions">
+              {list && (
+                <button type="button" className="button" aria-expanded={listOpen} aria-label={`Edit ${list} of ${field.name}`} onClick={() => setListOpen((v) => !v)}>
+                  {list === "options" ? "Options" : "Iterations"}
+                </button>
+              )}
               {admin.rename && (
                 <button type="button" className="button" aria-label={`Rename ${field.name}`} onClick={() => setEditing(true)}>
                   Rename
@@ -238,6 +247,7 @@ function FieldRow({ field, project, ops, onDelete }: { field: ProjectField; proj
               )}
             </span>
           )}
+          {list && listOpen && <FieldListEditor field={field} project={project} ops={ops} kind={list} onClose={() => setListOpen(false)} />}
         </>
       )}
     </li>

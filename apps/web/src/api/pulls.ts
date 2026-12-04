@@ -130,6 +130,16 @@ export function updateBranch(owner: string, repo: string, number: number, expect
   return request("POST", path(`${PULL}/update-branch`, { owner, repo, number }), { expectedHeadOid });
 }
 
+/** Labels and milestone (D46). labelIds replaces the set; milestoneId null clears it. */
+export function updatePullMeta(
+  owner: string,
+  repo: string,
+  number: number,
+  input: { labelIds?: string[]; milestoneId?: string | null } & Confirm,
+): Promise<void> {
+  return request("PATCH", path(PULL, { owner, repo, number }), input);
+}
+
 export function setPullState(owner: string, repo: string, number: number, state: "OPEN" | "CLOSED"): Promise<void> {
   return request("PUT", path(`${PULL}/state`, { owner, repo, number }), { state });
 }

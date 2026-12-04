@@ -9,6 +9,7 @@ import {
   LIST_COMMENTS,
   LIST_ISSUES,
   REMOVE_SUB_ISSUE,
+  RECENT_ISSUES_BY,
   REPLACE_ACTORS,
   UPDATE_ISSUE,
 } from "./issues-queries";
@@ -224,6 +225,20 @@ export class IssueGateway {
       }),
     });
     return toSummary(data.createIssue.issue);
+  }
+
+  /**
+   * The newest issue that `createdBy` opened in the repository since `since` whose body contains `marker`, or null.
+   * Reads the 50 newest such issues (intake resend recovery); the marker is long and random, so a match is the issue.
+   */
+  async findCreatedWithMarker(owner: string, name: string, createdBy: string, since: string, marker: string): Promise<{ number: number; url: string } | null> {
+    const data = await this.gql<{ repository: { issues: { nodes: ({ number: number; url: string; body: string; createdAt: string } | null)[] } } | null }>(
+      RECENT_ISSUES_BY,
+      { owner, name, createdBy, since, first: 50 },
+    );
+    if (!data.repository) throw new NotFoundError(`Repository ${owner}/${name}`);
+    const hit = data.repository.issues.nodes.find((n) => n !== null && Date.parse(n.createdAt) >= Date.parse(since) && n.body.includes(marker));
+    return hit ? { number: hit.number, url: hit.url } : null;
   }
 
   /** labelIds replaces the label set (UpdateIssueInput, schema:43488). milestoneId null clears the milestone. */

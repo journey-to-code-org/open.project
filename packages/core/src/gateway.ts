@@ -36,6 +36,8 @@ import {
   VIEWER,
 } from "./queries";
 import { pageAll, pageAllOrThrow, type PageInfoLike } from "./graphql";
+import { FIELD_FOR_EDIT, UPDATE_FIELD_ITERATIONS, UPDATE_FIELD_OPTIONS } from "./field-edit-queries";
+import { planIterationEdit, planOptionEdit, type FieldForEdit, type IterationEditRequest, type OptionEditRequest } from "./field-edit";
 import {
   AssigneeConflictError,
   InvalidInputError,
@@ -595,6 +597,63 @@ export class ProjectGateway {
   async deleteField(fieldId: string): Promise<void> {
     await this.assertCustomField(fieldId);
     await this.gql(DELETE_FIELD, { fieldId });
+  }
+
+  /**
+   * A field read for editing (D21, D47): options with colour and description, iterations with completed ones.
+   * NotFound when the field is missing, unreadable, or not in `projectId`. Organisation issue fields are refused (D21).
+   */
+  async getFieldForEdit(projectId: string, fieldId: string): Promise<FieldForEdit> {
+    type RawIt = { id: string; title: string; startDate: string; duration: number };
+    const data = await this.gql<{
+      node: {
+        id?: string;
+        name?: string;
+        dataType?: string;
+        isIssueField?: boolean;
+        project?: { id: string };
+        options?: { id: string; name: string; color: string; description: string | null }[];
+        configuration?: { duration: number; iterations: RawIt[]; completedIterations: RawIt[] };
+      } | null;
+    }>(FIELD_FOR_EDIT, { id: fieldId });
+    const n = data.node;
+    if (!n?.id || !n.dataType || n.project?.id !== projectId) throw new NotFoundError(`Field ${fieldId}`);
+    if (n.isIssueField) throw new InvalidInputError("Organisation issue fields cannot be changed here");
+    const field: FieldForEdit = { id: n.id, name: n.name ?? "", dataType: n.dataType, projectId };
+    if (n.options) field.options = n.options.map((o) => ({ id: o.id, name: o.name, color: o.color, description: o.description ?? "" }));
+    if (n.configuration) {
+      const completedIds = new Set(n.configuration.completedIterations.map((i) => i.id));
+      const current = n.configuration.iterations.filter((i) => !completedIds.has(i.id));
+      field.iterations = [
+        ...n.configuration.completedIterations.map((i) => ({ ...i, completed: true })),
+        ...current.map((i) => ({ ...i, completed: false })),
+      ];
+      field.defaultDuration = n.configuration.duration;
+    }
+    return field;
+  }
+
+  /**
+   * Replaces a select field's options (D21). Existing options keep their id, so item values stay; an option left out
+   * is removed only when it is named in removeOptionIds. A field changed since the client read it: FieldConflictError.
+   */
+  async updateFieldOptions(projectId: string, fieldId: string, req: OptionEditRequest): Promise<{ removed: string[] }> {
+    const field = await this.getFieldForEdit(projectId, fieldId);
+    const plan = planOptionEdit(field, req);
+    const key = field.dataType === "MULTI_SELECT" ? "multiSelectOptions" : "singleSelectOptions";
+    await this.gql(UPDATE_FIELD_OPTIONS, { fieldId, [key]: plan.options });
+    return { removed: plan.removed };
+  }
+
+  /**
+   * Replaces an iteration field's iterations (D47): edit, add or remove the ones not yet completed. Completed
+   * iterations are sent back unchanged. Removal needs removeIterationIds, as for options.
+   */
+  async updateFieldIterations(projectId: string, fieldId: string, req: IterationEditRequest): Promise<{ removed: string[] }> {
+    const field = await this.getFieldForEdit(projectId, fieldId);
+    const plan = planIterationEdit(field, req);
+    await this.gql(UPDATE_FIELD_ITERATIONS, { fieldId, iterationConfiguration: plan.configuration });
+    return { removed: plan.removed };
   }
 
   private async assertCustomField(fieldId: string): Promise<void> {

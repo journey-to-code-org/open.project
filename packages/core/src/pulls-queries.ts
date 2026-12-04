@@ -551,6 +551,20 @@ export const UPDATE_BRANCH = /* GraphQL */ `
   }
 `;
 
+/**
+ * Labels and milestone on a pull request (D46). UpdatePullRequestInput takes labelIds, which replaces the label set,
+ * and milestoneId, where null clears it (schema: UpdatePullRequestInput). The same rules as UpdateIssueInput.
+ */
+export const UPDATE_PULL_META = /* GraphQL */ `
+  mutation UpdatePullMeta($input: UpdatePullRequestInput!) {
+    updatePullRequest(input: $input) {
+      pullRequest {
+        id
+      }
+    }
+  }
+`;
+
 export const CLOSE_PULL = /* GraphQL */ `
   mutation ClosePull($input: ClosePullRequestInput!) {
     closePullRequest(input: $input) {

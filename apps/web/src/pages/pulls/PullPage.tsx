@@ -9,6 +9,8 @@ import { LiveRegion } from "../../components/LiveRegion";
 import { useLiveInvalidation } from "../../live";
 import { Markdown } from "../../markdown/Markdown";
 import { formatRoute, type Route } from "../../router";
+import { useLabelsAndMilestones } from "../repo/IssuesTab";
+import { LabelsEditor, MilestoneEditor, type MetaEditorProps } from "../repo/MetaEditors";
 import { ChecksList } from "./ChecksList";
 import { GateList } from "./GateList";
 import { MergeDialog } from "./MergeDialog";
@@ -86,6 +88,7 @@ export function PullPage({ route }: { route: PullRoute }) {
 
   const refresh = useCoalesced(reload, 3000);
   useLiveInvalidation({ kind: "repo", owner, repo }, refresh);
+  const meta = useLabelsAndMilestones(owner, repo, "OPEN");
 
   /** One action at a time: announce the result, re-read, and show and announce a failure. */
   async function run(name: string, action: () => Promise<void>, done: string) {
@@ -128,6 +131,20 @@ export function PullPage({ route }: { route: PullRoute }) {
   }
 
   const open = pull.state === "OPEN";
+  // Labels and milestone (D46): the same editors as the issue page, sent to this pull request's PATCH.
+  const metaProps: MetaEditorProps = {
+    visibility: pull.visibility,
+    repository: `${owner}/${repo}`,
+    current: { labels: pull.labels, milestone: pull.milestone },
+    labels: meta.labels,
+    milestones: meta.milestones,
+    metaError: meta.error,
+    save: (patch) => api.updatePullMeta(owner, repo, pull.number, patch),
+    refresh: (message) => {
+      setAnnounce(message);
+      reload();
+    },
+  };
   const githubUrl = safeHref(pull.url);
   const updateBlocker = updateBranchBlocker(pull, facts ? facts.config : null);
   const gates = facts === undefined ? null : pageGates(facts);
@@ -212,6 +229,11 @@ export function PullPage({ route }: { route: PullRoute }) {
           </section>
 
           <ReviewersPanel owner={owner} repo={repo} pull={pull} headingId={ids.reviews} busy={busy} run={run} />
+
+          <section className="pulls-section" aria-label="Labels and milestone">
+            <LabelsEditor {...metaProps} />
+            <MilestoneEditor {...metaProps} />
+          </section>
 
           <section className="pulls-section" aria-labelledby={ids.actions}>
             <h2 id={ids.actions}>Actions</h2>

@@ -293,18 +293,59 @@ describe("RepoGateway milestones", () => {
   };
 
   it("lists milestones through GraphQL, with the open and closed counts renamed", async () => {
-    const { fn, calls } = fakeGql({ ListMilestones: [{ repository: { milestones: { nodes: [rawMilestone] } } }] });
+    const { fn, calls } = fakeGql({ ListMilestones: [{ repository: { milestones: { nodes: [rawMilestone], pageInfo: { hasNextPage: false, endCursor: null } } } }] });
     const milestones = await new RepoGateway(fn).listMilestones("o", "r", "OPEN");
-    expect(calls[0]?.vars).toEqual({ owner: "o", name: "r", states: ["OPEN"], first: 50 });
+    expect(calls[0]?.vars).toEqual({ owner: "o", name: "r", states: ["OPEN"], first: 50, after: null });
     expect(milestones).toEqual([
       { id: "MI_1", number: 2, title: "v1", state: "OPEN", dueOn: "2026-12-31T00:00:00Z", description: null, openIssues: 4, closedIssues: 6 },
     ]);
   });
 
   it("sends no state filter when listing all milestones", async () => {
-    const { fn, calls } = fakeGql({ ListMilestones: [{ repository: { milestones: { nodes: [] } } }] });
+    const { fn, calls } = fakeGql({ ListMilestones: [{ repository: { milestones: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } }] });
     await new RepoGateway(fn).listMilestones("o", "r", "ALL");
     expect(calls[0]?.vars?.states).toBeNull();
+  });
+
+  it("follows pages of 100 past the first, up to the maximum asked for", async () => {
+    const page = (from: number, count: number, next: string | null) => ({
+      repository: {
+        milestones: {
+          nodes: Array.from({ length: count }, (_, i) => ({ ...rawMilestone, id: `MI_${from + i}`, number: from + i })),
+          pageInfo: { hasNextPage: next !== null, endCursor: next },
+        },
+      },
+    });
+    const { fn, calls } = fakeGql({ ListMilestones: [page(1, 100, "c1"), page(101, 100, "c2"), page(201, 100, null)] });
+    const all = await new RepoGateway(fn).listMilestones("o", "r", "OPEN", 250);
+    expect(all).toHaveLength(250);
+    expect(all.at(-1)?.number).toBe(250);
+    expect(calls.map((c) => [c.vars?.first, c.vars?.after])).toEqual([
+      [100, null],
+      [100, "c1"],
+      [100, "c2"],
+    ]);
+  });
+});
+
+describe("RepoGateway.getReleaseByNodeId (D45)", () => {
+  it("reads a release with its repository id, and answers null for anything else", async () => {
+    const release = { id: "RE_1", name: null, tagName: "v1.3.0", url: "https://github.com/o/r/releases/tag/v1.3.0", isDraft: false, isPrerelease: false, isLatest: true, publishedAt: "2026-12-01T00:00:00Z", repository: { id: "R_1" } };
+    const { fn } = fakeGql({ ReleaseById: [{ node: release }, { node: {} }, { node: null }] });
+    const gw = new RepoGateway(fn);
+    expect(await gw.getReleaseByNodeId("RE_1")).toEqual({
+      id: "RE_1",
+      name: null,
+      tagName: "v1.3.0",
+      url: "https://github.com/o/r/releases/tag/v1.3.0",
+      isDraft: false,
+      isPrerelease: false,
+      isLatest: true,
+      publishedAt: "2026-12-01T00:00:00Z",
+      repositoryId: "R_1",
+    });
+    expect(await gw.getReleaseByNodeId("I_1")).toBeNull();
+    expect(await gw.getReleaseByNodeId("gone")).toBeNull();
   });
 
   it("creates a milestone over REST, sending the due date as midnight UTC and using node_id as the id", async () => {

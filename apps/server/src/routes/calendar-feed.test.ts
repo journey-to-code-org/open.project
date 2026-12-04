@@ -118,7 +118,7 @@ describe("GET /calendar/:file", () => {
     expect(res.body).toContain("UID:iteration-IT_1@open-project");
     expect(res.body).toContain("SUMMARY:Iteration: Sprint 1 (Roadmap)");
     expect(forUser).toHaveBeenCalledWith(USER);
-    expect(listMilestones).toHaveBeenCalledWith("acme", "widgets", "OPEN", 50);
+    expect(listMilestones).toHaveBeenCalledWith("acme", "widgets", "OPEN", 500);
     await app.close();
   });
 

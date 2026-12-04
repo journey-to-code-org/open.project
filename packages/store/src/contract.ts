@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import type { AutomationRule, ChatChannel, DiscordSchedule, OutboxEvent, Store, TrackerLink } from "./types";
+import { CalendarFeedLimitError, type AutomationRule, type ChatChannel, type DiscordSchedule, type OutboxEvent, type Store, type TrackerLink } from "./types";
 import { hashSecret } from "./crypto";
 
 /**
@@ -941,6 +941,22 @@ export function runStoreContract(label: string, open: () => Promise<StoreHandle>
         await expect(s.createCalendarFeed(7, hash, "Again", sources)).rejects.toThrow();
       });
 
+      it("holds the active-feed limit when creates run at once, and counts only active feeds", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        const attempts = Array.from({ length: 6 }, (_, i) => s.createCalendarFeed(7, hashSecret(`race-${i}`), `Feed ${i}`, sources, { maxActive: 3 }));
+        const results = await Promise.allSettled(attempts);
+        expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(3);
+        const refused = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+        expect(refused).toHaveLength(3);
+        for (const r of refused) expect(r.reason).toBeInstanceOf(CalendarFeedLimitError);
+        expect(await s.listCalendarFeeds(7)).toHaveLength(3);
+        // A revoked feed frees its place.
+        const [first] = await s.listCalendarFeeds(7);
+        expect(await s.revokeCalendarFeed(7, first!.id)).toBe(true);
+        await expect(s.createCalendarFeed(7, hashSecret("after-revoke"), "After", sources, { maxActive: 3 })).resolves.toMatchObject({ label: "After" });
+      });
+
       it("calendarFeedForToken resolves an active feed's hash and returns null for an unknown hash", async () => {
         const s = await openOne();
         await addUser(s, 7);
@@ -1021,6 +1037,78 @@ export function runStoreContract(label: string, open: () => Promise<StoreHandle>
         const empty = await s.createCalendarFeed(7, hashSecret("empty"), "Empty", { repos: [], boards: [] });
         expect(empty.sources).toEqual({ repos: [], boards: [] });
         expect((await s.calendarFeedForToken(hashSecret("empty")))!.sources).toEqual({ repos: [], boards: [] });
+      });
+    });
+
+    describe("chat identities, command channels and Teams endpoints (D18)", () => {
+      it("a chat link code names the person who made it, is spent on first use, and ignores case and dashes", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        const code = await s.createChatLinkCode(7, 60_000);
+        expect(code).toMatch(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+        expect(await s.consumeChatLinkCode(code.toLowerCase().replace(/-/g, " "))).toBe(7);
+        expect(await s.consumeChatLinkCode(code)).toBeNull();
+        expect(await s.consumeChatLinkCode("not-a-code")).toBeNull();
+
+        expect(await s.githubIdForChatIdentity("slack", "T1:U1")).toBeNull();
+        await s.linkChatIdentity("slack", "T1:U1", 7);
+        expect(await s.githubIdForChatIdentity("slack", "T1:U1")).toBe(7);
+        // The same user id on the other platform is a different identity.
+        expect(await s.githubIdForChatIdentity("teams", "T1:U1")).toBeNull();
+        expect((await s.chatIdentitiesFor(7)).map((i) => [i.platform, i.externalUserId])).toEqual([["slack", "T1:U1"]]);
+      });
+
+      it("an expired chat link code does nothing and is pruned with the link codes", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        const code = await s.createChatLinkCode(7, -1_000);
+        expect(await s.consumeChatLinkCode(code)).toBeNull();
+        await s.createChatLinkCode(7, -1_000);
+        const counts = await s.prune({ now: Date.now(), deliveryDays: 30, doneJobDays: 7, deadJobDays: 30, runDays: 30 });
+        expect(counts.linkCodes).toBeGreaterThanOrEqual(1);
+      });
+
+      it("maps a chat channel to a project, replaces it, and unlinking removes only the unlinked person's channels on that platform", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        await addUser(s, 8);
+        await s.linkChatIdentity("slack", "T1:U1", 7);
+        await s.linkChatIdentity("teams", "TEN:A1", 7);
+        await s.linkChatIdentity("slack", "T1:U2", 8);
+        const c = { platform: "slack" as const, workspaceId: "T1", channelId: "C1", projectNodeId: "PVT_1", owner: "acme", linkedBy: 7 };
+        await s.setChatInboundChannel(c);
+        await s.setChatInboundChannel({ ...c, channelId: "C2", linkedBy: 8 });
+        await s.setChatInboundChannel({ ...c, platform: "teams", workspaceId: "TEN", channelId: "19:abc" });
+        expect(await s.getChatInboundChannel("slack", "T1", "C1")).toEqual(c);
+        await s.setChatInboundChannel({ ...c, projectNodeId: "PVT_2" });
+        expect((await s.getChatInboundChannel("slack", "T1", "C1"))?.projectNodeId).toBe("PVT_2");
+        expect(await s.getChatInboundChannel("slack", "T2", "C1")).toBeNull();
+
+        await s.unlinkChatIdentity("slack", "T1:U1");
+        expect(await s.githubIdForChatIdentity("slack", "T1:U1")).toBeNull();
+        expect(await s.getChatInboundChannel("slack", "T1", "C1")).toBeNull();
+        expect(await s.getChatInboundChannel("slack", "T1", "C2")).not.toBeNull();
+        expect(await s.getChatInboundChannel("teams", "TEN", "19:abc")).not.toBeNull();
+        expect(await s.githubIdForChatIdentity("teams", "TEN:A1")).toBe(7);
+        // Unlinking an identity that is not linked does nothing.
+        await s.unlinkChatIdentity("slack", "T9:U9");
+      });
+
+      it("keeps Teams endpoints per person: only the creator sets the token or deletes", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        await addUser(s, 8);
+        const e = await s.createTeamsEndpoint({ label: "Engineering", createdBy: 7 });
+        expect(e).toMatchObject({ label: "Engineering", secretSealed: null, createdBy: 7 });
+        expect(e.id).toMatch(/^[A-Za-z0-9_-]{20,}$/);
+        expect(await s.setTeamsEndpointSecret(8, e.id, "sealed-by-8")).toBe(false);
+        expect(await s.setTeamsEndpointSecret(7, e.id, "sealed")).toBe(true);
+        expect((await s.getTeamsEndpoint(e.id))?.secretSealed).toBe("sealed");
+        expect((await s.listTeamsEndpoints(7)).map((x) => x.id)).toEqual([e.id]);
+        expect(await s.listTeamsEndpoints(8)).toEqual([]);
+        expect(await s.deleteTeamsEndpoint(8, e.id)).toBe(false);
+        expect(await s.deleteTeamsEndpoint(7, e.id)).toBe(true);
+        expect(await s.getTeamsEndpoint(e.id)).toBeNull();
       });
     });
 

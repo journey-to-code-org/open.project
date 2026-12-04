@@ -1,4 +1,4 @@
-import { hashSecret, randomId } from "./crypto";
+import { chatLinkCode, hashSecret, normalizeChatLinkCode, randomId } from "./crypto";
 import { SCHEDULE_CLAIM_MS } from "./constants";
 import type {
   AutomationRule,
@@ -9,11 +9,14 @@ import type {
   ChannelMapping,
   ChannelRepo,
   ChatChannel,
+  ChatInboundChannel,
+  ChatPlatform,
   ClaimJobsOptions,
   DiscordSchedule,
   OutboxEvent,
   OwnerNotice,
   Store,
+  TeamsEndpoint,
   TrackerAccount,
   TrackerCategory,
   TrackerLink,
@@ -21,6 +24,7 @@ import type {
   TrackerProvider,
   UserRecord,
 } from "./types";
+import { CalendarFeedLimitError } from "./types";
 
 const DAY_MS = 86_400_000;
 /** How long a pending tracker creation waits for its creator to link an account (ADR 0012). */
@@ -66,6 +70,10 @@ export class MemoryStore implements Store {
   private sessions = new Map<string, { githubId: number; expires: number }>();
   /** Keys are SHA-256 of the raw link code. */
   private linkCodes = new Map<string, { discordUserId: string; expires: number }>();
+  private chatLinkCodes = new Map<string, { githubId: number; expires: number }>();
+  private chatIdentities = new Map<string, { platform: ChatPlatform; externalUserId: string; githubId: number; linkedAt: number }>();
+  private chatInbound = new Map<string, ChatInboundChannel>();
+  private teamsEndpoints = new Map<string, TeamsEndpoint>();
   private discordLinks = new Map<string, number>();
   private channels = new Map<string, ChannelMapping>();
   private channelFlags = new Map<string, MappingFlags>();
@@ -118,6 +126,72 @@ export class MemoryStore implements Store {
   }
   async deleteSession(id: string) {
     this.sessions.delete(hashSecret(id));
+  }
+
+  // ---- Slack and Teams linking and command channels (D18) ----
+
+  async createChatLinkCode(githubId: number, ttlMs: number) {
+    this.requireKnownUser(githubId);
+    const code = chatLinkCode();
+    this.chatLinkCodes.set(hashSecret(code), { githubId, expires: this.now() + ttlMs });
+    return code;
+  }
+  async consumeChatLinkCode(code: string) {
+    const key = hashSecret(normalizeChatLinkCode(code));
+    const c = this.chatLinkCodes.get(key);
+    this.chatLinkCodes.delete(key);
+    return c && c.expires > this.now() ? c.githubId : null;
+  }
+  async linkChatIdentity(platform: ChatPlatform, externalUserId: string, githubId: number) {
+    this.requireKnownUser(githubId);
+    this.chatIdentities.set(`${platform}|${externalUserId}`, { platform, externalUserId, githubId, linkedAt: this.now() });
+  }
+  async githubIdForChatIdentity(platform: ChatPlatform, externalUserId: string) {
+    return this.chatIdentities.get(`${platform}|${externalUserId}`)?.githubId ?? null;
+  }
+  async unlinkChatIdentity(platform: ChatPlatform, externalUserId: string) {
+    const key = `${platform}|${externalUserId}`;
+    const link = this.chatIdentities.get(key);
+    if (!link) return;
+    this.chatIdentities.delete(key);
+    for (const [k, c] of this.chatInbound) if (c.platform === platform && c.linkedBy === link.githubId) this.chatInbound.delete(k);
+  }
+  async chatIdentitiesFor(githubId: number) {
+    return [...this.chatIdentities.values()]
+      .filter((l) => l.githubId === githubId)
+      .map((l) => ({ platform: l.platform, externalUserId: l.externalUserId, linkedAt: l.linkedAt }));
+  }
+  async setChatInboundChannel(c: ChatInboundChannel) {
+    this.requireKnownUser(c.linkedBy);
+    this.chatInbound.set(`${c.platform}|${c.workspaceId}|${c.channelId}`, { ...c });
+  }
+  async getChatInboundChannel(platform: ChatPlatform, workspaceId: string, channelId: string) {
+    const c = this.chatInbound.get(`${platform}|${workspaceId}|${channelId}`);
+    return c ? { ...c } : null;
+  }
+  async createTeamsEndpoint(e: { label: string; createdBy: number }) {
+    this.requireKnownUser(e.createdBy);
+    const endpoint: TeamsEndpoint = { id: randomId(18), label: e.label, secretSealed: null, createdBy: e.createdBy, createdAt: this.now() };
+    this.teamsEndpoints.set(endpoint.id, endpoint);
+    return { ...endpoint };
+  }
+  async getTeamsEndpoint(id: string) {
+    const e = this.teamsEndpoints.get(id);
+    return e ? { ...e } : null;
+  }
+  async listTeamsEndpoints(createdBy: number) {
+    return [...this.teamsEndpoints.values()].filter((e) => e.createdBy === createdBy).map((e) => ({ ...e }));
+  }
+  async setTeamsEndpointSecret(createdBy: number, id: string, secretSealed: string) {
+    const e = this.teamsEndpoints.get(id);
+    if (!e || e.createdBy !== createdBy) return false;
+    e.secretSealed = secretSealed;
+    return true;
+  }
+  async deleteTeamsEndpoint(createdBy: number, id: string) {
+    const e = this.teamsEndpoints.get(id);
+    if (!e || e.createdBy !== createdBy) return false;
+    return this.teamsEndpoints.delete(id);
   }
 
   async createLinkCode(discordUserId: string, ttlMs: number) {
@@ -473,6 +547,8 @@ export class MemoryStore implements Store {
     // 4: expired sessions and link codes.
     for (const [k, s] of this.sessions) if (s.expires <= o.now && this.sessions.delete(k)) counts.sessions++;
     for (const [k, c] of this.linkCodes) if (c.expires <= o.now && this.linkCodes.delete(k)) counts.linkCodes++;
+    // Chat link codes (D18) are counted with the Discord ones: both are one-time link codes.
+    for (const [k, c] of this.chatLinkCodes) if (c.expires <= o.now && this.chatLinkCodes.delete(k)) counts.linkCodes++;
     // 5: automation run log.
     const runCut = o.now - o.runDays * DAY_MS;
     const before = this.runs.length;
@@ -634,8 +710,14 @@ export class MemoryStore implements Store {
 
   // ---- Calendar feeds (the calendar contract). The token never reaches the store: only its hash does. ----
 
-  async createCalendarFeed(githubId: number, tokenHash: string, label: string, sources: CalendarFeedSources): Promise<CalendarFeedInfo> {
+  async createCalendarFeed(githubId: number, tokenHash: string, label: string, sources: CalendarFeedSources, options: { maxActive?: number } = {}): Promise<CalendarFeedInfo> {
     this.requireKnownUser(githubId);
+    // No await before the insert below, so the count and the insert cannot interleave with another create.
+    if (options.maxActive !== undefined) {
+      let active = 0;
+      for (const f of this.calendarFeeds.values()) if (f.info.githubId === githubId && f.revokedAt === null) active++;
+      if (active >= options.maxActive) throw new CalendarFeedLimitError(options.maxActive);
+    }
     // The unique token_hash column refuses a second feed with the same hash, so the store refuses it too.
     for (const f of this.calendarFeeds.values()) {
       if (f.tokenHash === tokenHash) throw new Error("calendar feed token hash is already in use");

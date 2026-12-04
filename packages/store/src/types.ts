@@ -214,6 +214,14 @@ export interface CalendarFeedSources {
  * A calendar feed as the store returns it. The token is not in this shape, and neither is its hash: the server shows the
  * token once, and the store keeps only the hash, which calendarFeedForToken looks up (the calendar contract).
  */
+/** A create would take the person past their limit of active calendar feeds. */
+export class CalendarFeedLimitError extends Error {
+  constructor(public readonly maxActive: number) {
+    super(`You can have at most ${maxActive} calendar feeds`);
+    this.name = "CalendarFeedLimitError";
+  }
+}
+
 export interface CalendarFeedInfo {
   id: string;
   /** The person who owns the feed. */
@@ -225,6 +233,30 @@ export interface CalendarFeedInfo {
   createdAt: string;
   /** ISO 8601. Moves when the label or the sources change. */
   updatedAt: string;
+}
+
+/** A chat platform with inbound commands (D18). */
+export type ChatPlatform = "slack" | "teams";
+
+/** A chat channel's command target: the project its commands work on (D18). Ids only. */
+export interface ChatInboundChannel {
+  platform: ChatPlatform;
+  /** Slack team id, or Teams tenant id. */
+  workspaceId: string;
+  channelId: string;
+  projectNodeId: string;
+  owner: string;
+  linkedBy: number;
+}
+
+/** A Teams outgoing webhook endpoint (D18). The security token is sealed and never leaves the store's caller unopened. */
+export interface TeamsEndpoint {
+  id: string;
+  label: string;
+  /** The sealed security token, or null until the person adds it. */
+  secretSealed: string | null;
+  createdBy: number;
+  createdAt: number;
 }
 
 export interface Store {
@@ -327,6 +359,34 @@ export interface Store {
   getSessionUser(sessionId: string): Promise<number | null>;
   deleteSession(sessionId: string): Promise<void>;
 
+  // Slack and Teams ↔ GitHub identity linking (D18, ADR 0013). externalUserId is "<workspace id>:<user id>". A signed-in
+  // person makes a code in the web app and types it in chat; the code is stored hashed and spent on first use.
+  createChatLinkCode(githubId: number, ttlMs: number): Promise<string>;
+  /** The GitHub id the code was made for, spending the code. Null for an unknown, used or expired code. */
+  consumeChatLinkCode(code: string): Promise<number | null>;
+  linkChatIdentity(platform: ChatPlatform, externalUserId: string, githubId: number): Promise<void>;
+  githubIdForChatIdentity(platform: ChatPlatform, externalUserId: string): Promise<number | null>;
+  /**
+   * Removes the link and every chat command channel the person set, so commands stop acting as them (ADR 0007, as for
+   * Discord unlinking). Their other chat identities stay linked.
+   */
+  unlinkChatIdentity(platform: ChatPlatform, externalUserId: string): Promise<void>;
+  /** The chat identities linked to a GitHub account, for the settings page. */
+  chatIdentitiesFor(githubId: number): Promise<{ platform: ChatPlatform; externalUserId: string; linkedAt: number }[]>;
+
+  // Chat command channels (D18)
+  setChatInboundChannel(c: ChatInboundChannel): Promise<void>;
+  getChatInboundChannel(platform: ChatPlatform, workspaceId: string, channelId: string): Promise<ChatInboundChannel | null>;
+
+  // Teams outgoing webhook endpoints (D18)
+  createTeamsEndpoint(e: { label: string; createdBy: number }): Promise<TeamsEndpoint>;
+  getTeamsEndpoint(id: string): Promise<TeamsEndpoint | null>;
+  listTeamsEndpoints(createdBy: number): Promise<TeamsEndpoint[]>;
+  /** Sets the sealed token on the person's own endpoint. False when it is not theirs or does not exist. */
+  setTeamsEndpointSecret(createdBy: number, id: string, secretSealed: string): Promise<boolean>;
+  /** Deletes the person's own endpoint. False when it is not theirs or does not exist. */
+  deleteTeamsEndpoint(createdBy: number, id: string): Promise<boolean>;
+
   // Discord ↔ GitHub identity linking (plan §8.3)
   createLinkCode(discordUserId: string, ttlMs: number): Promise<string>;
   consumeLinkCode(code: string): Promise<string | null>;
@@ -411,7 +471,11 @@ export interface Store {
 
   // Calendar feeds: a person's personal iCalendar subscription (the calendar contract). The store never receives the
   // token. It receives only the token's SHA-256, and a revoked feed keeps its row but stops resolving.
-  createCalendarFeed(githubId: number, tokenHash: string, label: string, sources: CalendarFeedSources): Promise<CalendarFeedInfo>;
+  /**
+   * With `maxActive`, the count of the person's active feeds and the insert are one step: a create that would make more
+   * than `maxActive` active feeds throws CalendarFeedLimitError, however many creates run at once.
+   */
+  createCalendarFeed(githubId: number, tokenHash: string, label: string, sources: CalendarFeedSources, options?: { maxActive?: number }): Promise<CalendarFeedInfo>;
   /** The person's active feeds, newest first. Revoked feeds are left out. */
   listCalendarFeeds(githubId: number): Promise<CalendarFeedInfo[]>;
   /** The active feed a token hash belongs to, or null for an unknown or a revoked hash. */

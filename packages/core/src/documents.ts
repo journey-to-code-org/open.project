@@ -7,3 +7,4 @@ export * from "./issues-queries";
 export * from "./pulls-queries";
 export * from "./discussions-queries";
 export * from "./access-queries";
+export * from "./field-edit-queries";

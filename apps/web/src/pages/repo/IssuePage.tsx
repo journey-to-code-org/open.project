@@ -4,15 +4,15 @@ import * as api from "../../api";
 import type { RepoWithPolicy } from "../../api/repos";
 import { AssigneePicker } from "../../components/AssigneePicker";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { LabelChip } from "../../components/LabelChip";
 import { LiveRegion } from "../../components/LiveRegion";
 import { VisibilityWarning } from "../../components/VisibilityWarning";
 import { useLiveInvalidation } from "../../live";
 import { Markdown } from "../../markdown/Markdown";
 import { formatRoute, type Route } from "../../router";
 import { useLabelsAndMilestones } from "./IssuesTab";
+import { FormError, LabelsEditor, MilestoneEditor, useWriteButton as useVisibilityWrite, type MetaEditorProps } from "./MetaEditors";
 import { errorText, shortDate, usePublicConfirm } from "./shared";
-import { idSetKey, invalidates, parseIssueNumber, publicWriteDecision, sameIdSet, subIssueProgress, toggleId } from "./view-model";
+import { idSetKey, invalidates, parseIssueNumber, sameIdSet, subIssueProgress } from "./view-model";
 import "./repo.css";
 
 type IssueRoute = Extract<Route, { name: "issue" }>;
@@ -148,8 +148,8 @@ export function IssuePage({ route }: { route: IssueRoute }) {
         </div>
         <aside className="issue-side" aria-label="Issue details">
           <StateToggle {...ctx} />
-          <LabelsEditor {...ctx} />
-          <MilestoneEditor {...ctx} />
+          <LabelsEditor {...metaProps(ctx)} />
+          <MilestoneEditor {...metaProps(ctx)} />
           <AssigneesEditor {...ctx} />
           <AddToBoard {...ctx} />
         </aside>
@@ -160,16 +160,21 @@ export function IssuePage({ route }: { route: IssueRoute }) {
 
 /** The submit button text and state for an inline form on a public repository. */
 function useWriteButton(info: RepoWithPolicy) {
-  const decision = publicWriteDecision(info.visibility);
-  return { decision, disabled: !decision.canConfirm };
+  return useVisibilityWrite(info.visibility);
 }
 
-function FormError({ error }: { error: string | null }) {
-  return error ? (
-    <p className="error" role="alert">
-      {error}
-    </p>
-  ) : null;
+/** The shared label and milestone editors (MetaEditors), wired to this issue's PATCH. */
+function metaProps({ owner, repo, number, info, issue, labels, milestones, metaError, refresh }: Ctx): MetaEditorProps {
+  return {
+    visibility: info.visibility,
+    repository: info.nameWithOwner,
+    current: { labels: issue.labels, milestone: issue.milestone },
+    labels,
+    milestones,
+    metaError,
+    save: (patch) => api.updateIssue(owner, repo, number, patch),
+    refresh,
+  };
 }
 
 function TitleBody({ owner, repo, number, info, issue, refresh }: Ctx) {
@@ -287,111 +292,6 @@ function StateToggle({ owner, repo, number, info, issue, refresh }: Ctx) {
       <FormError error={error} />
       {dialog}
     </section>
-  );
-}
-
-function LabelsEditor({ owner, repo, number, info, issue, labels, metaError: loadError, refresh }: Ctx) {
-  const current = issue.labels.map((l) => l.id);
-  const [chosen, setChosen] = useState<string[]>(current);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const { decision, disabled } = useWriteButton(info);
-  const changed = !sameIdSet(chosen, current);
-  // Reset only when GitHub's label set changes, not on every re-read, so unsaved ticks survive a refresh.
-  const serverKey = idSetKey(current);
-  useEffect(() => setChosen(issue.labels.map((l) => l.id)), [serverKey]);
-
-  return (
-    <form
-      className="side-section"
-      aria-label="Labels"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        if (busy || disabled || !changed) return;
-        setBusy(true);
-        setError(null);
-        try {
-          // The list replaces the issue's label set.
-          await api.updateIssue(owner, repo, number, { labelIds: chosen, ...(decision.visibilityConfirm ? { visibilityConfirm: decision.visibilityConfirm } : {}) });
-          await refresh("Labels saved");
-        } catch (err) {
-          setError(errorText(err));
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <fieldset className="label-options">
-        <legend>Labels</legend>
-        {loadError && <p className="error">{loadError}</p>}
-        {labels.length === 0 && !loadError && <p className="muted">This repository has no labels.</p>}
-        {labels.map((l) => (
-          <label key={l.id} className="check">
-            <input type="checkbox" checked={chosen.includes(l.id)} onChange={() => setChosen((ids) => toggleId(ids, l.id))} />
-            <LabelChip name={l.name} color={l.color} />
-          </label>
-        ))}
-      </fieldset>
-      {changed && <VisibilityWarning visibility={info.visibility} repository={info.nameWithOwner} action="The label change" />}
-      <FormError error={error} />
-      <button type="submit" className="button" disabled={busy || disabled || !changed}>
-        {busy ? "Saving…" : "Save labels"}
-      </button>
-    </form>
-  );
-}
-
-function MilestoneEditor({ owner, repo, number, info, issue, milestones, refresh }: Ctx) {
-  const currentNumber = issue.milestone?.number ?? null;
-  const currentId = milestones.find((m) => m.number === currentNumber)?.id ?? (currentNumber === null ? "" : `#${currentNumber}`);
-  const [chosen, setChosen] = useState<string>(currentId);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const selectId = useId();
-  const { decision, disabled } = useWriteButton(info);
-  useEffect(() => setChosen(currentId), [currentId]);
-  const changed = chosen !== currentId;
-
-  return (
-    <form
-      className="side-section"
-      aria-label="Milestone"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        if (busy || disabled || !changed || chosen.startsWith("#")) return;
-        setBusy(true);
-        setError(null);
-        try {
-          await api.updateIssue(owner, repo, number, {
-            milestoneId: chosen === "" ? null : chosen,
-            ...(decision.visibilityConfirm ? { visibilityConfirm: decision.visibilityConfirm } : {}),
-          });
-          await refresh(chosen === "" ? "Milestone removed" : "Milestone saved");
-        } catch (err) {
-          setError(errorText(err));
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <label htmlFor={selectId} className="side-label">
-        Milestone
-      </label>
-      <select id={selectId} value={chosen} onChange={(e) => setChosen(e.target.value)}>
-        <option value="">No milestone</option>
-        {currentId.startsWith("#") && issue.milestone && <option value={currentId}>{issue.milestone.title} (closed)</option>}
-        {milestones.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.title}
-          </option>
-        ))}
-      </select>
-      {changed && <VisibilityWarning visibility={info.visibility} repository={info.nameWithOwner} action="The milestone change" />}
-      <FormError error={error} />
-      <button type="submit" className="button" disabled={busy || disabled || !changed}>
-        {busy ? "Saving…" : "Save milestone"}
-      </button>
-    </form>
   );
 }
 

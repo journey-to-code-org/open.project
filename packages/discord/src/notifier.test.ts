@@ -6,7 +6,7 @@ import type { JobEvent } from "@open-project/sync";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryStore } from "@open-project/store";
 import { AUDIENCE_CACHE_MS, deliverToChannel, discordChannelSink, discordNotifier, discordSinkNames, type NotifierDeps } from "./notifier";
-import { customIds, gateConfig, gateways, HEAD, pullDetail } from "./test-fixtures";
+import { customIds, gateConfig, gateways, HEAD, pullDetail, releaseInfo } from "./test-fixtures";
 import { draftItem, fakeActing, FakeStore, issueItem } from "./test-support";
 
 const redacted: ProjectItem = { id: "PVTI_1", status: null, assignees: [], fields: [], content: { type: "REDACTED" } };
@@ -354,5 +354,60 @@ describe("pull request notices (D30, D31)", () => {
   it("other send errors still throw, so only this channel's job retries", async () => {
     const { deps } = await prSetup({ send: async () => Promise.reject(Object.assign(new Error("Server Error"), { status: 500 })) });
     await expect(discordChannelSink(deps, "c1").handle(prEvent())).rejects.toThrow("Server Error");
+  });
+});
+
+describe("release notices (D45)", () => {
+  const relEvent = (over: Partial<JobEvent> = {}): JobEvent =>
+    event({ kind: "release.published", subject: "release", action: "published", nodeId: "RE_1", projectNodeId: null, contentNodeId: null, repositoryNodeId: "R_1", ...over });
+
+  async function relSetup(o: { visibility?: "PUBLIC" | "PRIVATE"; release?: ReturnType<typeof releaseInfo> | null; mapped?: boolean } = {}) {
+    const store = new MemoryStore();
+    await store.upsertUser({ githubId: 7, login: "ada", tokens: { accessToken: "test-token", accessTokenExpiresAt: null, refreshToken: null, refreshTokenExpiresAt: null } });
+    if (o.mapped !== false) await store.setChannelRepo({ channelId: "c1", repositoryFullName: "o/r", repositoryNodeId: "R_1", defaultCategoryId: null, linkedBy: 7 });
+    const gw = gateways({ repo: { visibility: o.visibility ?? "PUBLIC" }, ...(o.release !== undefined ? { release: o.release } : {}) });
+    const send = vi.fn(async (_c: string, _t: string, _rows?: unknown) => {});
+    const deps: NotifierDeps = { store, forUser: vi.fn(async () => gw), send, log: { warn: vi.fn(), error: vi.fn(), info: vi.fn() }, now: () => 0 };
+    return { deps, store, gw, send };
+  }
+
+  it("announces a published release with its tag, name and a link, read as the person who mapped the repository", async () => {
+    const { deps, send } = await relSetup();
+    expect(await deliverToChannel(deps, "c1", relEvent())).toBe("sent");
+    expect(deps.forUser).toHaveBeenCalledWith(7);
+    const [channel, text, rows] = send.mock.calls[0]!;
+    expect(channel).toBe("c1");
+    expect(text).toBe("🚀 Released **v1.3.0** · Spring cleaning in o/r");
+    expect(rows).toEqual([{ buttons: [{ url: "https://github.com/o/r/releases/tag/v1.3.0", label: "Open release", style: "link" }] }]);
+  });
+
+  it("says pre-release, leaves out a name that repeats the tag, and escapes Discord markup", async () => {
+    const pre = await relSetup({ release: releaseInfo({ isPrerelease: true, name: "v1.3.0" }) });
+    await deliverToChannel(pre.deps, "c1", relEvent());
+    expect(pre.send.mock.calls[0]![1]).toBe("🚀 Pre-release **v1.3.0** in o/r");
+    const loud = await relSetup({ release: releaseInfo({ name: "@everyone **now**" }) });
+    await deliverToChannel(loud.deps, "c1", relEvent());
+    expect(loud.send.mock.calls[0]![1]).not.toContain("@everyone");
+  });
+
+  it("sends nothing for other actions, drafts, private repositories, untracked repositories or unreadable releases", async () => {
+    const cases: [Awaited<ReturnType<typeof relSetup>>, JobEvent][] = [
+      [await relSetup(), relEvent({ action: "created" })],
+      [await relSetup(), relEvent({ action: "released" })],
+      [await relSetup({ release: releaseInfo({ isDraft: true }) }), relEvent()],
+      [await relSetup({ visibility: "PRIVATE" }), relEvent()],
+      [await relSetup({ mapped: false }), relEvent()],
+      [await relSetup({ release: null }), relEvent()],
+      [await relSetup({ release: releaseInfo({ repositoryId: "R_other" }) }), relEvent()],
+    ];
+    for (const [t, e] of cases) {
+      expect(await deliverToChannel(t.deps, "c1", e)).toBe("skipped");
+      expect(t.send).not.toHaveBeenCalled();
+    }
+  });
+
+  it("routes release jobs to the channels that track the repository", async () => {
+    const { store } = await relSetup();
+    expect(await discordSinkNames(store, relEvent())).toEqual(["discord:c1"]);
   });
 });

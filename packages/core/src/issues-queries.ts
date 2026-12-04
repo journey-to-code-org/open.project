@@ -219,3 +219,22 @@ export const ISSUE_ASSIGNEES = /* GraphQL */ `
     }
   }
 `;
+
+/**
+ * The person's recently updated issues in a repository, newest first, with their bodies, so an intake request can find
+ * an issue it already created from the marker in the body (intake: a resend after a failed answer). Read as that person.
+ */
+export const RECENT_ISSUES_BY = /* GraphQL */ `
+  query RecentIssuesBy($owner: String!, $name: String!, $createdBy: String!, $since: DateTime!, $first: Int!) {
+    repository(owner: $owner, name: $name) {
+      issues(first: $first, orderBy: { field: CREATED_AT, direction: DESC }, filterBy: { createdBy: $createdBy, since: $since }) {
+        nodes {
+          number
+          url
+          body
+          createdAt
+        }
+      }
+    }
+  }
+`;

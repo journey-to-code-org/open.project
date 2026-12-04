@@ -213,7 +213,7 @@ async function start(o: Options = {}) {
     repoGates: o.gates ?? [POTOMAC],
   });
 
-  const call = async (method: "GET" | "POST" | "PUT", url: string, payload?: Record<string, unknown>) => {
+  const call = async (method: "GET" | "POST" | "PUT" | "PATCH", url: string, payload?: Record<string, unknown>) => {
     const res = await app.inject({ method, url, ...(payload === undefined ? {} : { payload }) });
     return { status: res.statusCode, body: res.body ? (JSON.parse(res.body) as Record<string, unknown>) : {} };
   };
@@ -690,6 +690,30 @@ describe("pull request actions", () => {
     expect(fromMain.status).toBe(422);
     expect(fromMain.body.gate).toBe("update-branch");
     expect(release.mutations()).toEqual([]);
+  });
+
+  it("replaces labels and sets or clears the milestone (D46), with visibilityConfirm on a public repository", async () => {
+    const t = await start({ gql: { UpdatePullMeta: { updatePullRequest: { pullRequest: { id: "PR_7" } } } } });
+    const labels = await t.call("PATCH", `${BASE}/pulls/7`, { labelIds: ["LA_1", "LA_2"], ...ok });
+    expect(labels.status).toBe(204);
+    expect(t.varsOf("UpdatePullMeta")).toEqual({ input: { pullRequestId: "PR_7", labelIds: ["LA_1", "LA_2"] } });
+    expect((await t.call("PATCH", `${BASE}/pulls/7`, { milestoneId: null, ...ok })).status).toBe(204);
+    expect(t.calls.filter((c) => c.op === "UpdatePullMeta").at(-1)?.vars).toEqual({ input: { pullRequestId: "PR_7", milestoneId: null } });
+  });
+
+  it("refuses a label change on a public repository without visibilityConfirm, and an empty change, before any write", async () => {
+    const t = await start({ gql: { UpdatePullMeta: { updatePullRequest: { pullRequest: { id: "PR_7" } } } } });
+    const unconfirmed = await t.call("PATCH", `${BASE}/pulls/7`, { labelIds: ["LA_1"] });
+    expect(unconfirmed.status).toBe(422);
+    expect(unconfirmed.body.gate).toBe("visibility");
+    expect((await t.call("PATCH", `${BASE}/pulls/7`, { ...ok })).status).toBe(400);
+    expect(t.mutations()).toEqual([]);
+  });
+
+  it("applies labels on a repository whose REPO_GATES deny label definitions: denyWrites covers the repository's label set, as on issues", async () => {
+    const t = await start({ gql: { RepoInfo: repoInfo({ visibility: "PRIVATE" }), UpdatePullMeta: { updatePullRequest: { pullRequest: { id: "PR_7" } } } } });
+    expect((await t.call("PATCH", `${BASE}/pulls/7`, { labelIds: [] })).status).toBe(204);
+    expect(t.mutations()).toEqual(["UpdatePullMeta"]);
   });
 
   it("answers 409 for an update when the head moved", async () => {

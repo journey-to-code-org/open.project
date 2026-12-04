@@ -27,7 +27,8 @@ export interface CalendarSources {
   boards: string[];
 }
 
-const MILESTONE_LIMIT = 50;
+/** Open milestones read per repository, in pages of 100. Past this many, the rest are left out (5 reads at most). */
+const MILESTONE_LIMIT = 500;
 const ITERATION_LIMIT = 60;
 /** How many sources a feed reads at once. Each batch finishes before the next starts. */
 const READ_BATCH = 4;
@@ -126,7 +127,7 @@ export async function collectCalendarEvents(
   };
 }
 
-/** OPEN milestones with a due date, at most 50 per repository. The due date's UTC day is the all-day date. */
+/** OPEN milestones with a due date, from at most 500 open milestones per repository. The due date's UTC day is the all-day date. */
 async function milestoneEvents(repos: Pick<ActingGateways["repos"], "listMilestones">, ref: string): Promise<CalendarEvent[]> {
   const { owner, name } = parseRepoRef(ref);
   const milestones = await repos.listMilestones(owner, name, "OPEN", MILESTONE_LIMIT);

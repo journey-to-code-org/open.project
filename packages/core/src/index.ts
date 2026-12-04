@@ -15,3 +15,19 @@ export * from "./discussions";
 export * from "./planning";
 export * from "./access";
 export * from "./calendar";
+export {
+  FieldConflictError,
+  planIterationEdit,
+  planOptionEdit,
+  OPTION_COLORS,
+  MAX_OPTIONS as MAX_FIELD_OPTIONS,
+  MAX_ACTIVE_ITERATIONS,
+  MAX_ITERATION_DAYS,
+  type EditableIteration,
+  type EditableOption,
+  type FieldForEdit,
+  type IterationEdit,
+  type IterationEditRequest,
+  type OptionEdit,
+  type OptionEditRequest,
+} from "./field-edit";

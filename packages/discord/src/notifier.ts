@@ -1,11 +1,11 @@
-// Discord notifier (DESIGN.md 3.9, D8, D9, D30, D31): project-item changes to channels that track the project,
-// and pull request notices to channels that track the repository. The notifier is read-only toward GitHub
+// Discord notifier (DESIGN.md 3.9, D8, D9, D30, D31, D45): project-item changes to channels that track the project,
+// and pull request and release notices to channels that track the repository. The notifier is read-only toward GitHub
 // (ADR 0004): it reads as the linking person, so GitHub decides what they may see, and it describes only
 // repositories whose visibility is PUBLIC. Quick-action buttons on a notice act as whoever clicks them.
 import { NotFoundError, type ActingGateways, type RepoGateConfig } from "@open-project/core";
 import type { Store } from "@open-project/store";
 import type { JobEvent, JobEventSink, Logger } from "@open-project/sync";
-import { describeItem, gateConfigFor, splitRepo } from "./common";
+import { clip, describeItem, escapeText, gateConfigFor, splitRepo } from "./common";
 import type { ActionRow } from "./interactions";
 import { pullActionRows, pullLine } from "./pull-actions";
 
@@ -147,6 +147,41 @@ export async function pullNotice(deps: NotifierDeps, channelId: string, event: J
   return { text, components };
 }
 
+/**
+ * A release notice for a channel that tracks the event's repository (D45). Same rules as a pull request notice: read
+ * as the person who mapped the repository, PUBLIC repositories only (D31), no actor named (D8). Only `published` sends,
+ * so a release is announced once; drafts send nothing. Release notes are never copied, only the tag, name and link.
+ */
+export async function releaseNotice(deps: NotifierDeps, channelId: string, event: JobEvent): Promise<LineResult> {
+  if (event.subject !== "release" || !event.nodeId || !event.repositoryNodeId) return { skipped: "not a release" };
+  // VERIFY: GitHub sends "published" for releases and pre-releases alike, and "released" as well for full releases.
+  if (event.action !== "published") return { skipped: "release action has no notice" };
+  const mapping = (await deps.store.reposForChannel(channelId)).find((r) => r.repositoryNodeId === event.repositoryNodeId);
+  if (!mapping) return { skipped: "repository not tracked by this channel" };
+  const parsed = splitRepo(mapping.repositoryFullName);
+  if (!parsed) return { skipped: "unexpected repository name" };
+
+  const gw = await deps.forUser(mapping.linkedBy);
+  let repo;
+  try {
+    repo = await gw.repos.getRepo(parsed.owner, parsed.name);
+  } catch (err) {
+    if (err instanceof NotFoundError) return { skipped: "linking person cannot read the repository" };
+    throw err;
+  }
+  if (repo.id !== event.repositoryNodeId) return { skipped: "repository mapping no longer matches" };
+  if (repo.visibility !== "PUBLIC") return { skipped: "repository is not public" };
+
+  const release = await gw.repos.getReleaseByNodeId(event.nodeId);
+  if (!release || release.repositoryId !== repo.id) return { skipped: "release not readable by the linking person" };
+  if (release.isDraft) return { skipped: "draft release" };
+
+  const label = release.name && release.name.trim() && release.name.trim() !== release.tagName ? ` · ${escapeText(clip(release.name.trim(), 120))}` : "";
+  const kind = release.isPrerelease ? "Pre-release" : "Released";
+  const text = `🚀 ${kind} **${escapeText(release.tagName)}**${label} in ${escapeText(repo.nameWithOwner)}`;
+  return { text, components: [{ buttons: [{ url: release.url, label: "Open release", style: "link" as const }] }] };
+}
+
 function statusOf(err: unknown): number | null {
   const s = (err as { status?: unknown } | null)?.status;
   return typeof s === "number" ? s : null;
@@ -215,6 +250,8 @@ export async function deliverToChannel(deps: NotifierDeps, channelId: string, ev
   let result: LineResult;
   if (event.subject === "pull_request") {
     result = await pullNotice(deps, channelId, event);
+  } else if (event.subject === "release") {
+    result = await releaseNotice(deps, channelId, event);
   } else {
     const mapping = await deps.store.getChannelProject(channelId);
     if (!mapping) {
@@ -277,7 +314,7 @@ export async function discordSinkNames(store: Store, event: JobEvent): Promise<s
   if (event.subject === "project_item" && event.projectNodeId) {
     for (const m of await store.channelsForProject(event.projectNodeId)) ids.add(m.channelId);
   }
-  if (event.subject === "pull_request" && event.repositoryNodeId) {
+  if ((event.subject === "pull_request" || event.subject === "release") && event.repositoryNodeId) {
     for (const r of await store.channelsForRepo(event.repositoryNodeId)) ids.add(r.channelId);
   }
   return [...ids].sort().map((id) => `discord:${id}`);

@@ -235,8 +235,12 @@ describe("sinksFor", () => {
     expect(sinksFor(ev("check_suite"))).toEqual(["live-feed", "discord"]);
   });
 
-  it("sends labels, releases, pushes and installations to the live feed only", () => {
-    for (const s of ["label", "release", "push", "installation", "commit_status", "sub_issue"] as const) {
+  it("sends releases to the live feed and discord (D45)", () => {
+    expect(sinksFor(ev("release"))).toEqual(["live-feed", "discord"]);
+  });
+
+  it("sends labels, pushes and installations to the live feed only", () => {
+    for (const s of ["label", "push", "installation", "commit_status", "sub_issue"] as const) {
       expect(sinksFor(ev(s))).toEqual(["live-feed"]);
     }
   });

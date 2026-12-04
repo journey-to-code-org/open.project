@@ -60,6 +60,7 @@ not at all. Setting one variable of it without the rest stops the server at boot
 | | `OUTBOX_MAX_ATTEMPTS` | optional, default `8` | Failures before an outbox job is dead. |
 | Release gates | `REPO_GATES` | optional | One JSON entry for each repository that uses release features (ADR 0008). A malformed value stops the server at boot. |
 | Discord | `DISCORD_TOKEN`, `DISCORD_APPLICATION_ID` | optional. The application id is required when the token is set. | Starts the Discord bot. |
+| Slack commands | `SLACK_SIGNING_SECRET` | optional | Turns on the `/openproject` slash command (ADR 0013). Without it `/chat/slack/commands` answers 404. See `docs/chat-commands.md`. |
 | Jira | `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `JIRA_WEBHOOK_SECRET` | all four, or none | The Jira adapter. `JIRA_ACCOUNT_ID` is optional. See `docs/tracker-setup.md`. |
 | Linear | `LINEAR_API_KEY`, `LINEAR_WEBHOOK_SECRET` | both, or none | The Linear adapter. See `docs/tracker-setup.md`. |
 | Jira sign-in | `ATLASSIAN_CLIENT_ID`, `ATLASSIAN_CLIENT_SECRET` | both, or none | Linking Jira accounts. See `docs/tracker-setup.md`. |
@@ -207,9 +208,12 @@ Verify the budget against real headers before you rely on it (LV10).
   person (decision D31, ADR 0007). Private repositories produce nothing on any channel.
 - **Failing channels.** A send that gets 403 or 404 is counted. The third in a row unmaps the channel,
   and the owner is told in the next message.
-- **Chat (Slack and Teams).** Outbound only. There is no inbound route, and no chat command can act for a
-  person (decision D18). Webhook URLs are added per project in the web app, checked against a host and
+- **Chat (Slack and Teams), outbound.** Webhook URLs are added per project in the web app, checked against a host and
   path allowlist, and stored sealed (ADR 0010). **VERIFY** the Teams host list (LV5).
+- **Chat (Slack and Teams), inbound commands** (ADR 0013, `docs/chat-commands.md`). `/chat/slack/commands` checks
+  Slack's signature under `SLACK_SIGNING_SECRET`; `/chat/teams/:endpointId` checks the HMAC under that endpoint's sealed
+  token. Commands act as the GitHub person linked by a one-time code made in the web app. **VERIFY** the Teams activity
+  fields and HMAC against a live request (LV21).
 - **Discord merges into `main`** are refused (decision D38).
 - **Owner notices.** The person who linked a Discord or chat channel is told when the channel is unmapped, or when its
   titles go off because they can no longer read the project. A notice is kept until it is dismissed
@@ -315,7 +319,8 @@ Each item is a live check. None of them is claimed as done.
       buttons, polls, Manage Channels enforcement, and bot permissions, in a test guild.
 - [ ] **LV5.** Slack and Teams posts to a workspace and a Teams channel the owner controls. Check the Teams
       host allowlist.
-- [ ] **LV6.** Migrations `002` to `008` on the production Postgres, and the Postgres contract suite in CI.
+- [ ] **LV6.** Migrations `002` to `012` on the production Postgres, and the Postgres contract suite in CI. `009`
+      (trackers), `010` (owner notices), `011` (calendar feeds) and `012` (chat commands) are new since the last deploy.
 - [ ] **LV7.** potomac-hq, read only: PR list, checks, release status and deploy status, with the owner's
       session. Changelog and release PRs only after owner approval, on a sandbox branch. **Merges are never
       tested against potomac-hq.**
@@ -334,6 +339,14 @@ Each item is a live check. None of them is claimed as done.
       message; the `NEUTRAL` check conclusion for required checks; pending review rules; inline comment
       placement; the PR file patch omission; milestone due dates; the webhook redelivery window; the App
       delivery endpoints (D33); the `ProjectV2` public field (D48); and the Actions app id 15368.
+
+- [ ] **LV21.** Slack and Teams inbound commands, as listed in ADR 0013.
+- [ ] **LV22.** The new GraphQL writes on a sandbox: `updatePullRequest` with labels and a milestone (D46), and
+      `updateProjectV2Field` with options and with an iteration configuration (D21, D47), including that options and
+      iterations sent with their ids keep item values. Check whether GitHub accepts overlapping iterations, which the
+      server refuses.
+- [ ] **LV23.** A published release reaches a sandbox Discord channel once (D45). Check that GitHub sends `published`
+      for both releases and pre-releases.
 
 Tracker and owner-notice checks are listed in ADR 0012, under "Live verification", and in
 `docs/design/roadmap-completion.md`, section 11.2 (LV15 to LV20). None of them is claimed as passed.

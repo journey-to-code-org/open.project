@@ -197,6 +197,7 @@ const app = await buildApp({
   repoGates: config.repoGates,
   tracker,
   oauth: config.tracker.oauth,
+  slackSigningSecret: config.slackSigningSecret,
 });
 await app.listen({ port: config.port, host: "0.0.0.0" });
 

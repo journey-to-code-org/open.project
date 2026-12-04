@@ -6,8 +6,8 @@ import { ITERATION_LIMITS, previewIterations, todayYmd, validateIterationSetup, 
 
 /**
  * Creates an ITERATION field on the project as the signed-in person. GitHub's iterations are generated
- * on the server from the start date, the length and the count (DESIGN.md 3.8). Changing the iterations of
- * an existing field is not offered (D47).
+ * on the server from the start date, the length and the count (DESIGN.md 3.8). The iterations of an existing
+ * field are edited in the project's settings, under Fields (D47).
  */
 export function IterationSetup({ projectId, onCreated, onCancel }: { projectId: string; onCreated: (field: ProjectField) => void; onCancel?: () => void }) {
   const [form, setForm] = useState<IterationSetupForm>({ name: "Sprint", startDate: todayYmd(), durationDays: "14", count: "6" });

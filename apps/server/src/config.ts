@@ -32,6 +32,8 @@ export interface Config {
     webhookSecret: string;
   };
   discord: { token: string; applicationId: string } | null;
+  /** SLACK_SIGNING_SECRET: turns on inbound Slack slash commands (D18). Null leaves the route answering 404. */
+  slackSigningSecret: string | null;
   /**
    * Tracker integrations (ADR 0012). Each provider's variables are all-or-nothing: setting one of a group requires the rest.
    */
@@ -195,6 +197,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       clientSecret: required(env, "GITHUB_APP_CLIENT_SECRET"),
       webhookSecret: required(env, "GITHUB_WEBHOOK_SECRET"),
     },
+    slackSigningSecret: env.SLACK_SIGNING_SECRET?.trim() || null,
     discord: env.DISCORD_TOKEN?.trim()
       ? { token: env.DISCORD_TOKEN.trim(), applicationId: required(env, "DISCORD_APPLICATION_ID") }
       : null,

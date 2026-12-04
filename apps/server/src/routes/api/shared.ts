@@ -1,6 +1,7 @@
 // Shared pieces of the JSON API (DESIGN.md 5.0 and 5.5). Fragments are JSON Schema for Fastify route schemas.
 import {
   AssigneeConflictError,
+  FieldConflictError,
   DiscussionsDisabledError,
   GateFailedError,
   GitHubRequestError,
@@ -108,6 +109,7 @@ export function mapError(err: unknown): MappedError {
     return { status: 409, body: { error: "Discussions are not enabled on this repository" }, log: false };
   }
   if (err instanceof AssigneeConflictError) return { status: 409, body: { error: err.message }, log: false };
+  if (err instanceof FieldConflictError) return { status: 409, body: { error: err.message }, log: false };
   if (err instanceof HeadMovedError) return { status: 409, body: { error: err.message }, log: false };
   // Core refuses an input GitHub would reject (D26 and the gateways' own checks): the caller's fault, 400.
   if (err instanceof InvalidInputError) return { status: 400, body: { error: sanitize(err.message, "Invalid request") }, log: false };

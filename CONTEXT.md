@@ -37,7 +37,9 @@ app and Discord (and later Slack, Teams, …) are *interfaces* onto the same Git
 | **Reconcile** | The six-hourly task that re-reads boards, redelivers failed deliveries that GitHub recorded, and re-checks channel mappings. It does not diff snapshots (ADR 0009). |
 | **Automation rule** | A user-defined automation: one trigger, up to five actions, run as its creator (ADR 0011). |
 | **Workflow** | A rule being run by the workflow task. It is not a sink. It writes to GitHub as its creator, behind a loop guard (ADR 0011). |
-| **Chat channel** | A Slack or Teams incoming webhook mapped to a project. Outbound only (decision D18). |
+| **Chat channel** | A Slack or Teams incoming webhook mapped to a project, for notices out. |
+| **Chat command** | A Slack slash command or Teams outgoing webhook message, run as the GitHub person linked to the chat user (ADR 0013). |
+| **Chat link code** | A one-time code made in the web app and sent from chat as `link CODE`, which links that chat account. |
 | **Discord schedule** | A standup or report posted to a Discord channel at a local time in a timezone, run as its creator (decision D22). |
 | **Discussion link** | A record that a discussion became an issue, kept as two node ids (ADR 0001, as amended). |
 | **Channel audience** | Who can see what a channel shows. A channel has many members, so it shows titles, counts and activity only for public repositories, read as the person who linked the channel. Private repositories produce no output (ADR 0007, decision D31). |
@@ -71,7 +73,7 @@ packages/core     ProjectGateway + domain types. Pure; runs in Node and the brow
 packages/sync     Webhook signature, normalization, EventProcessor (dedupe + fan-out).
 packages/store    App DB: users/tokens (encrypted), sessions, Discord links, channel mappings, deliveries.
 packages/discord  Slash-command handlers (framework-free), discord.js bot, notifier sink.
-packages/chat     Outbound Slack and Teams notifiers, channel mapping. No inbound route (D18).
+packages/chat     Slack and Teams: outbound notifiers and channel mapping, and inbound commands (ADR 0013).
 packages/automation  Workflow rules, the engine and the runner (ADR 0011).
 packages/tracker  Tracker integrations: Jira, Linear, the bridge, and the sign-in proofs (ADR 0012).
 apps/server       Fastify: OAuth, JSON API, SSE live feed, webhook receivers, and the tracker routes (sign-in, links, accounts, Jira, Linear and bridge webhooks). Boots the bot.

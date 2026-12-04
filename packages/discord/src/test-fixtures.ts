@@ -1,6 +1,6 @@
 // Wave 2 fixtures: a real MemoryStore and hand-written gateway fakes (vi.fn) for pull requests, discussions,
 // repositories and projects. Nothing here talks to GitHub or Discord.
-import type { ActingGateways, DiscussionDetail, Project, ProjectItem, PullDetail, RepoGateConfig, RepoInfo } from "@open-project/core";
+import type { ActingGateways, DiscussionDetail, Project, ProjectItem, PullDetail, ReleaseInfo, RepoGateConfig, RepoInfo } from "@open-project/core";
 import { MemoryStore } from "@open-project/store";
 import { vi } from "vitest";
 import { createDraftStore } from "./draft-store";
@@ -120,6 +120,23 @@ export interface GwOptions {
   files?: string[];
   project?: Project;
   item?: ProjectItem;
+  /** What getReleaseByNodeId answers (D45). Undefined: a published v1.3.0 release of REPO_NODE. */
+  release?: ReleaseInfo | null;
+}
+
+export function releaseInfo(over: Partial<ReleaseInfo> = {}): ReleaseInfo {
+  return {
+    id: "RE_1",
+    name: "Spring cleaning",
+    tagName: "v1.3.0",
+    url: "https://github.com/o/r/releases/tag/v1.3.0",
+    isDraft: false,
+    isPrerelease: false,
+    isLatest: true,
+    publishedAt: "2026-12-01T00:00:00Z",
+    repositoryId: REPO_NODE,
+    ...over,
+  };
 }
 
 /** Gateways shaped like ActingGateways, every method a vi.fn. */
@@ -131,6 +148,7 @@ export function gateways(o: GwOptions = {}) {
       const vis = o.visibilityByRepo?.[full];
       return repoInfo({ owner, name, nameWithOwner: full, ...o.repo, ...(vis ? { visibility: vis } : {}) });
     }),
+    getReleaseByNodeId: vi.fn(async () => (o.release === undefined ? releaseInfo() : o.release)),
   };
   const pulls = {
     getByNodeId: vi.fn(async () => (o.pr === undefined ? pullDetail() : o.pr)),

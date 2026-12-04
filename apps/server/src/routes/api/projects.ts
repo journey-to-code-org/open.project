@@ -17,11 +17,16 @@
 // Fastify strips unknown keys (removeAdditional) before handlers run, so bodies that must not be empty are
 // checked again in the handler.
 import {
+  MAX_ACTIVE_ITERATIONS,
+  MAX_FIELD_OPTIONS,
+  MAX_ITERATION_DAYS,
   GateFailedError,
   InvalidInputError,
   ListTruncatedError,
   type ActingGateways,
   type FieldValueInput,
+  type IterationEdit,
+  type OptionEdit,
   type NewFieldInput,
 } from "@open-project/core";
 import type { FastifyInstance, FastifyReply } from "fastify";
@@ -34,6 +39,8 @@ const { node, owner: ownerSchema, num, title: titleSchema, body: bodySchema, ymd
 const title = { ...titleSchema, pattern: "\\S" } as const;
 const fieldName = { type: "string", minLength: 1, maxLength: 50, pattern: "\\S" } as const;
 const OPTION_COLORS = ["GRAY", "BLUE", "GREEN", "YELLOW", "ORANGE", "RED", "PINK", "PURPLE"] as const;
+/** Option and iteration ids are short strings (ProjectV2SingleSelectFieldOption.id is a String, not an ID). */
+const optionId = { type: "string", minLength: 1, maxLength: 100 } as const;
 
 const params = (...names: ("id" | "itemId" | "fieldId")[]) => ({
   type: "object",
@@ -541,6 +548,88 @@ export async function projectRoutes(app: FastifyInstance, opts: ApiOptions) {
       await gw.renameField(req.params.fieldId, req.body.name);
       return reply.code(204).send();
     },
+  );
+
+  // ---- field options and iterations (D21, D47) ----
+
+  /** The field as the editors need it: option colours and descriptions, and every iteration with completed ones. */
+  app.get<{ Params: { id: string; fieldId: string } }>(
+    "/api/projects/:id/fields/:fieldId/edit",
+    { schema: { params: params("id", "fieldId") } },
+    async (req) => (await projects(req.githubId)).getFieldForEdit(req.params.id, req.params.fieldId),
+  );
+
+  /**
+   * Replaces a select field's options (D21). Options keep their ids, so item values stay. An option left out is removed,
+   * which clears it on every item, so the body must name it in removeOptionIds (400 otherwise). 409 when the options
+   * changed on GitHub since expectedOptionIds was read.
+   */
+  app.put<{ Params: { id: string; fieldId: string }; Body: { options: OptionEdit[]; expectedOptionIds: string[]; removeOptionIds: string[] } }>(
+    "/api/projects/:id/fields/:fieldId/options",
+    {
+      schema: {
+        params: params("id", "fieldId"),
+        body: {
+          type: "object",
+          required: ["options", "expectedOptionIds", "removeOptionIds"],
+          additionalProperties: false,
+          properties: {
+            options: {
+              type: "array",
+              minItems: 1,
+              maxItems: MAX_FIELD_OPTIONS,
+              items: {
+                type: "object",
+                required: ["name", "color"],
+                additionalProperties: false,
+                properties: { id: optionId, name: fieldName, color: { type: "string", enum: OPTION_COLORS }, description: { type: "string", maxLength: 100 } },
+              },
+            },
+            expectedOptionIds: { type: "array", maxItems: 200, items: optionId },
+            removeOptionIds: { type: "array", maxItems: 200, items: optionId },
+          },
+        },
+      },
+    },
+    async (req) => (await projects(req.githubId)).updateFieldOptions(req.params.id, req.params.fieldId, req.body),
+  );
+
+  /**
+   * Replaces the iterations that are not completed (D47): edit, add and remove. Completed iterations are kept as they are.
+   * Removal needs removeIterationIds, and 409 answers a stale expectedIterationIds, as for options.
+   */
+  app.put<{ Params: { id: string; fieldId: string }; Body: { iterations: IterationEdit[]; expectedIterationIds: string[]; removeIterationIds: string[] } }>(
+    "/api/projects/:id/fields/:fieldId/iterations",
+    {
+      schema: {
+        params: params("id", "fieldId"),
+        body: {
+          type: "object",
+          required: ["iterations", "expectedIterationIds", "removeIterationIds"],
+          additionalProperties: false,
+          properties: {
+            iterations: {
+              type: "array",
+              maxItems: MAX_ACTIVE_ITERATIONS,
+              items: {
+                type: "object",
+                required: ["title", "startDate", "duration"],
+                additionalProperties: false,
+                properties: {
+                  id: optionId,
+                  title: { type: "string", minLength: 1, maxLength: 100, pattern: "\\S" },
+                  startDate: ymd,
+                  duration: { type: "integer", minimum: 1, maximum: MAX_ITERATION_DAYS },
+                },
+              },
+            },
+            expectedIterationIds: { type: "array", maxItems: 500, items: optionId },
+            removeIterationIds: { type: "array", maxItems: 500, items: optionId },
+          },
+        },
+      },
+    },
+    async (req) => (await projects(req.githubId)).updateFieldIterations(req.params.id, req.params.fieldId, req.body),
   );
 
   /** Deletes a custom field and every value in it. The UI requires a typed confirmation. */

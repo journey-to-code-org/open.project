@@ -1,5 +1,4 @@
-// Slack request signing, version v0 (DESIGN.md 3.10). Built and tested, but no inbound route is registered:
-// chat is outbound only until a chat-to-GitHub identity link exists (D18).
+// Slack request signing, version v0 (DESIGN.md 3.10). The inbound slash command route checks every request with it (D18).
 //
 // Slack signs `v0:<X-Slack-Request-Timestamp>:<raw body>` with HMAC-SHA256 under the app's signing secret
 // and sends `v0=<hex>` in X-Slack-Signature. Requests older than five minutes are refused to stop replays.

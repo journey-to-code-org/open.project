@@ -49,6 +49,8 @@ export interface IntakeCreated {
   number: number;
   url: string;
   skipped: { labels: string[]; projects: string[] };
+  /** True when an earlier send of this request had already made the issue, so nothing new was created. */
+  recovered?: boolean;
 }
 
 export interface IntakeSubmission {

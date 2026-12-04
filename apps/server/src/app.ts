@@ -14,6 +14,7 @@ import type { GitHubPort } from "./ports";
 import { apiRoutes } from "./routes/api/index";
 import { authRoutes, sessionHook, type TrackerSignInClients } from "./routes/auth";
 import { calendarFeedRoutes } from "./routes/calendar-feed";
+import { chatInboundRoutes, type ChatInboundOptions } from "./routes/chat-inbound";
 import { trackerWebhookRoutes } from "./routes/tracker-webhooks";
 import { webhookRoutes } from "./routes/webhooks";
 
@@ -39,6 +40,10 @@ export interface AppDeps {
   oauth?: TrackerSignInClients;
   /** The fetch the tracker sign-in calls. Tests pass a fake; the default is the global fetch. */
   oauthFetch?: typeof fetch;
+  /** SLACK_SIGNING_SECRET for inbound Slack commands (D18). Absent or null: the Slack route answers 404. */
+  slackSigningSecret?: string | null;
+  /** Options for the inbound chat routes, for tests (a cipher, a fetch, shorter deadlines). */
+  chatInbound?: Partial<Pick<ChatInboundOptions, "cipher" | "fetchFn" | "nowSec" | "deadlines">>;
 }
 
 export { CONTENT_SECURITY_POLICY };
@@ -49,7 +54,7 @@ const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  * The mutating routes that take cross-site requests: the provider webhooks, each checked by its signature. They carry
  * no session, so a browser's Origin or Sec-Fetch-Site adds nothing to guard.
  */
-const WEBHOOK_ROUTES = new Set(["/webhooks/github", "/webhooks/jira", "/webhooks/linear", "/webhooks/bridge"]);
+const WEBHOOK_ROUTES = new Set(["/webhooks/github", "/webhooks/jira", "/webhooks/linear", "/webhooks/bridge", "/chat/slack/commands", "/chat/teams/:endpointId"]);
 
 /**
  * Every mutation except the webhooks is refused across sites (DESIGN.md rule 17). The decision uses the
@@ -95,6 +100,14 @@ export async function buildApp(deps: AppDeps) {
   app.get("/healthz", async () => ({ ok: true }));
   await app.register(webhookRoutes, { secret: deps.webhookSecret, processor: deps.processor });
   await app.register(trackerWebhookRoutes, { tracker: deps.tracker ?? null });
+  // Inbound chat commands (D18): signed by Slack or Teams, never by a session.
+  await app.register(chatInboundRoutes, {
+    store: deps.store,
+    forUser: (githubId) => deps.github.forUser(githubId),
+    webUrl: deps.webUrl,
+    slackSigningSecret: deps.slackSigningSecret ?? null,
+    ...deps.chatInbound,
+  });
   // The public calendar feed (no session). Registered before the SPA not-found handler, so it wins.
   await app.register(calendarFeedRoutes, { store: deps.store, github: deps.github });
   await app.register(authRoutes, {

@@ -8,7 +8,8 @@ import { LiveRegion } from "../../components/LiveRegion";
 const PLATFORM_NAME: Record<ChatChannelView["platform"], string> = { slack: "Slack", teams: "Microsoft Teams" };
 
 /**
- * Slack and Teams incoming webhooks for this project (D18: outbound only). The server validates the URL, seals
+ * Slack and Teams incoming webhooks for this project: notices out to a channel. Commands in from a channel are set up
+ * under Chat commands (D18). The server validates the URL, seals
  * it, and never returns it. Channel messages carry titles only for items in PUBLIC repositories, read as the
  * person who linked the channel (D31); private repositories produce nothing.
  */

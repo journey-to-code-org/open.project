@@ -2,6 +2,7 @@
 // test that reaches an unexpected gateway method fails. Items whose id starts with "X" belong to project P2.
 import {
   AssigneeConflictError,
+  FieldConflictError,
   GitHubRequestError,
   InvalidInputError,
   NotFoundError,
@@ -70,6 +71,9 @@ async function setup(o: { publicProjects?: string[] } = {}) {
     createField: vi.fn(async (_p: string, input: { name: string; dataType: string }) => ({ id: "F_NEW", name: input.name, dataType: input.dataType })),
     renameField: vi.fn(async () => {}),
     deleteField: vi.fn(async () => {}),
+    getFieldForEdit: vi.fn(async (_p: string, fieldId: string) => ({ id: fieldId, name: "Priority", dataType: "SINGLE_SELECT", projectId: "P1", options: [] })),
+    updateFieldOptions: vi.fn(async () => ({ removed: [] as string[] })),
+    updateFieldIterations: vi.fn(async () => ({ removed: [] as string[] })),
   };
   const repoVisibility: Record<string, "PUBLIC" | "PRIVATE"> = { "o/public": "PUBLIC", "o/private": "PRIVATE" };
   const repos = {
@@ -454,6 +458,56 @@ describe("field routes", () => {
     const res = await call("DELETE", "/api/projects/P1/fields/F_EST");
     expect(res.statusCode).toBe(400);
     expect(res.json().error).toContain("built-in");
+  });
+});
+
+describe("field options and iterations (D21, D47)", () => {
+  const optionBody = { options: [{ id: "o1", name: "High", color: "RED" }, { name: "Medium", color: "YELLOW" }], expectedOptionIds: ["o1", "o2"], removeOptionIds: ["o2"] };
+  const iterationBody = {
+    iterations: [{ id: "i1", title: "Sprint 1", startDate: "2026-12-01", duration: 14 }, { title: "Sprint 2", startDate: "2026-12-15", duration: 14 }],
+    expectedIterationIds: ["i0", "i1"],
+    removeIterationIds: [],
+  };
+
+  it("reads a field for editing and passes edits through to the gateway as the signed-in person", async () => {
+    const { call, projects } = await setup();
+    expect((await call("GET", "/api/projects/P1/fields/F_PRI/edit")).json()).toMatchObject({ id: "F_PRI", dataType: "SINGLE_SELECT" });
+    expect(projects.getFieldForEdit).toHaveBeenCalledWith("P1", "F_PRI");
+    projects.updateFieldOptions.mockResolvedValueOnce({ removed: ["o2"] });
+    const res = await call("PUT", "/api/projects/P1/fields/F_PRI/options", optionBody);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ removed: ["o2"] });
+    expect(projects.updateFieldOptions).toHaveBeenCalledWith("P1", "F_PRI", optionBody);
+    expect((await call("PUT", "/api/projects/P1/fields/F_SPRINT/iterations", iterationBody)).statusCode).toBe(200);
+    expect(projects.updateFieldIterations).toHaveBeenCalledWith("P1", "F_SPRINT", iterationBody);
+  });
+
+  it("maps a stale edit to 409 and an unconfirmed removal to 400", async () => {
+    const { call, projects } = await setup();
+    projects.updateFieldOptions.mockRejectedValueOnce(new FieldConflictError());
+    expect((await call("PUT", "/api/projects/P1/fields/F_PRI/options", optionBody)).statusCode).toBe(409);
+    projects.updateFieldIterations.mockRejectedValueOnce(new InvalidInputError('This change removes the iteration "Sprint 0", which clears its value on every item. Confirm the removal to go ahead.'));
+    const res = await call("PUT", "/api/projects/P1/fields/F_SPRINT/iterations", iterationBody);
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toContain("Confirm the removal");
+  });
+
+  it("refuses malformed bodies before the gateway", async () => {
+    const { call, projects } = await setup();
+    const badOptions = [
+      { ...optionBody, options: [] },
+      { ...optionBody, options: [{ name: "X", color: "TEAL" }] },
+      { options: optionBody.options, expectedOptionIds: ["o1"] },
+    ];
+    for (const body of badOptions) expect((await call("PUT", "/api/projects/P1/fields/F_PRI/options", body)).statusCode, JSON.stringify(body)).toBe(400);
+    const badIterations = [
+      { ...iterationBody, iterations: [{ title: "X", startDate: "soon", duration: 14 }] },
+      { ...iterationBody, iterations: [{ title: "X", startDate: "2026-12-01", duration: 91 }] },
+      { ...iterationBody, iterations: [{ title: " ", startDate: "2026-12-01", duration: 7 }] },
+    ];
+    for (const body of badIterations) expect((await call("PUT", "/api/projects/P1/fields/F_SPRINT/iterations", body)).statusCode, JSON.stringify(body)).toBe(400);
+    expect(projects.updateFieldOptions).not.toHaveBeenCalled();
+    expect(projects.updateFieldIterations).not.toHaveBeenCalled();
   });
 });
 

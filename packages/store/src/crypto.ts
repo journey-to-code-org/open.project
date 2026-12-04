@@ -66,3 +66,30 @@ export function randomId(bytes = 24): string {
 export function hashSecret(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }
+
+/** Letters and digits that are hard to confuse when typed (no 0/O, 1/I/L). */
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+/**
+ * A one-time chat link code (D18), typed by hand in Slack or Teams: 12 characters from a 31-letter alphabet, about 59
+ * bits, shown as XXXX-XXXX-XXXX. It lives 10 minutes and is spent on first use. Upper case; a typed code is upper-cased.
+ */
+export function chatLinkCode(): string {
+  const bytes = randomBytes(12);
+  let out = "";
+  for (let i = 0; i < 12; i++) {
+    // 256 is not a multiple of 31, so reject the top values to keep every letter equally likely.
+    let b = bytes[i]!;
+    while (b >= 248) b = randomBytes(1)[0]!;
+    out += CODE_ALPHABET[b % 31];
+    if (i === 3 || i === 7) out += "-";
+  }
+  return out;
+}
+
+/** The stored form of a typed code: dashes, spaces and case do not matter. A code that cannot be one gives "". */
+export function normalizeChatLinkCode(typed: string): string {
+  const raw = typed.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (raw.length !== 12) return "";
+  return `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8)}`;
+}

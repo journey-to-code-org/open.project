@@ -1,5 +1,5 @@
 import pg from "pg";
-import { hashSecret, randomId, TokenCipher } from "./crypto";
+import { chatLinkCode, hashSecret, normalizeChatLinkCode, randomId, TokenCipher } from "./crypto";
 import { SCHEDULE_CLAIM_MS } from "./constants";
 import type {
   AutomationRule,
@@ -10,12 +10,15 @@ import type {
   ChannelMapping,
   ChannelRepo,
   ChatChannel,
+  ChatInboundChannel,
+  ChatPlatform,
   ClaimJobsOptions,
   DiscordSchedule,
   GitHubTokens,
   OutboxEvent,
   OwnerNotice,
   Store,
+  TeamsEndpoint,
   TrackerAccount,
   TrackerCategory,
   TrackerLink,
@@ -196,6 +199,92 @@ export class PostgresStore implements Store {
   }
   async deleteSession(id: string) {
     await this.pool.query("DELETE FROM sessions WHERE session_id = $1", [hashSecret(id)]);
+  }
+
+  // ---- Slack and Teams linking and command channels (D18) ----
+
+  async createChatLinkCode(githubId: number, ttlMs: number) {
+    const code = chatLinkCode();
+    await this.pool.query(
+      "INSERT INTO chat_link_codes (code, github_id, expires_at) VALUES ($1, $2, now() + ($3 || ' milliseconds')::interval)",
+      [hashSecret(code), githubId, String(ttlMs)],
+    );
+    return code;
+  }
+  async consumeChatLinkCode(code: string) {
+    const r = await this.pool.query("DELETE FROM chat_link_codes WHERE code = $1 RETURNING github_id, expires_at > now() AS valid", [
+      hashSecret(normalizeChatLinkCode(code)),
+    ]);
+    const row = r.rows[0];
+    return row?.valid ? Number(row.github_id) : null;
+  }
+  async linkChatIdentity(platform: ChatPlatform, externalUserId: string, githubId: number) {
+    await this.pool.query(
+      `INSERT INTO chat_identity_links (platform, external_user_id, github_id) VALUES ($1, $2, $3)
+       ON CONFLICT (platform, external_user_id) DO UPDATE SET github_id = $3, linked_at = now()`,
+      [platform, externalUserId, githubId],
+    );
+  }
+  async githubIdForChatIdentity(platform: ChatPlatform, externalUserId: string) {
+    const r = await this.pool.query("SELECT github_id FROM chat_identity_links WHERE platform = $1 AND external_user_id = $2", [platform, externalUserId]);
+    return r.rows[0] ? Number(r.rows[0].github_id) : null;
+  }
+  async unlinkChatIdentity(platform: ChatPlatform, externalUserId: string) {
+    await this.inTransaction(async (client) => {
+      const removed = await client.query("DELETE FROM chat_identity_links WHERE platform = $1 AND external_user_id = $2 RETURNING github_id", [platform, externalUserId]);
+      if (removed.rowCount !== 1) return;
+      await client.query("DELETE FROM chat_inbound_channels WHERE platform = $1 AND linked_by = $2", [platform, Number(removed.rows[0].github_id)]);
+    });
+  }
+  async chatIdentitiesFor(githubId: number) {
+    const r = await this.pool.query(
+      "SELECT platform, external_user_id, linked_at FROM chat_identity_links WHERE github_id = $1 ORDER BY linked_at, platform, external_user_id",
+      [githubId],
+    );
+    return r.rows.map((row) => ({ platform: row.platform as ChatPlatform, externalUserId: row.external_user_id as string, linkedAt: new Date(row.linked_at).getTime() }));
+  }
+  async setChatInboundChannel(c: ChatInboundChannel) {
+    await this.pool.query(
+      `INSERT INTO chat_inbound_channels (platform, workspace_id, channel_id, project_node_id, owner_login, linked_by)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (platform, workspace_id, channel_id)
+       DO UPDATE SET project_node_id = $4, owner_login = $5, linked_by = $6, created_at = now()`,
+      [c.platform, c.workspaceId, c.channelId, c.projectNodeId, c.owner, c.linkedBy],
+    );
+  }
+  async getChatInboundChannel(platform: ChatPlatform, workspaceId: string, channelId: string) {
+    const r = await this.pool.query(
+      "SELECT project_node_id, owner_login, linked_by FROM chat_inbound_channels WHERE platform = $1 AND workspace_id = $2 AND channel_id = $3",
+      [platform, workspaceId, channelId],
+    );
+    const row = r.rows[0];
+    return row ? { platform, workspaceId, channelId, projectNodeId: row.project_node_id as string, owner: row.owner_login as string, linkedBy: Number(row.linked_by) } : null;
+  }
+  async createTeamsEndpoint(e: { label: string; createdBy: number }) {
+    const r = await this.pool.query(
+      "INSERT INTO teams_inbound_endpoints (id, label, created_by) VALUES ($1, $2, $3) RETURNING id, label, secret_sealed, created_by, created_at",
+      [randomId(18), e.label, e.createdBy],
+    );
+    return rowToTeamsEndpoint(r.rows[0]);
+  }
+  async getTeamsEndpoint(id: string) {
+    const r = await this.pool.query("SELECT id, label, secret_sealed, created_by, created_at FROM teams_inbound_endpoints WHERE id = $1", [id]);
+    return r.rows[0] ? rowToTeamsEndpoint(r.rows[0]) : null;
+  }
+  async listTeamsEndpoints(createdBy: number) {
+    const r = await this.pool.query(
+      "SELECT id, label, secret_sealed, created_by, created_at FROM teams_inbound_endpoints WHERE created_by = $1 ORDER BY created_at, id",
+      [createdBy],
+    );
+    return r.rows.map(rowToTeamsEndpoint);
+  }
+  async setTeamsEndpointSecret(createdBy: number, id: string, secretSealed: string) {
+    const r = await this.pool.query("UPDATE teams_inbound_endpoints SET secret_sealed = $3 WHERE id = $2 AND created_by = $1", [createdBy, id, secretSealed]);
+    return r.rowCount === 1;
+  }
+  async deleteTeamsEndpoint(createdBy: number, id: string) {
+    const r = await this.pool.query("DELETE FROM teams_inbound_endpoints WHERE id = $2 AND created_by = $1", [createdBy, id]);
+    return r.rowCount === 1;
   }
 
   // ---- Discord linking ----
@@ -574,7 +663,10 @@ export class PostgresStore implements Store {
         [new Date(o.now - o.deliveryDays * DAY_MS)],
       );
       const sessions = await count("DELETE FROM sessions WHERE expires_at <= $1", [new Date(o.now)]);
-      const linkCodes = await count("DELETE FROM discord_link_codes WHERE expires_at <= $1", [new Date(o.now)]);
+      // Chat link codes (D18) are counted with the Discord ones: both are one-time link codes.
+      const linkCodes =
+        (await count("DELETE FROM discord_link_codes WHERE expires_at <= $1", [new Date(o.now)])) +
+        (await count("DELETE FROM chat_link_codes WHERE expires_at <= $1", [new Date(o.now)]));
       const runs = await count("DELETE FROM automation_runs WHERE created_at < $1", [new Date(o.now - o.runDays * DAY_MS)]);
       const trackerPending = await count("DELETE FROM tracker_pending WHERE created_at < $1", [
         new Date(o.now - (o.trackerPendingDays ?? TRACKER_PENDING_DAYS) * DAY_MS),
@@ -972,5 +1064,15 @@ function rowToRule(row: Record<string, any>): AutomationRule {
     disabledReason: row.disabled_reason ?? null,
     createdAt: toMs(row.created_at),
     updatedAt: toMs(row.updated_at),
+  };
+}
+
+function rowToTeamsEndpoint(row: Record<string, unknown>): TeamsEndpoint {
+  return {
+    id: row.id as string,
+    label: row.label as string,
+    secretSealed: (row.secret_sealed as string | null) ?? null,
+    createdBy: Number(row.created_by),
+    createdAt: new Date(row.created_at as string).getTime(),
   };
 }

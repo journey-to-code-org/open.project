@@ -4,6 +4,7 @@ import * as api from "../../api";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Automations } from "./Automations";
 import { ChatChannels } from "./ChatChannels";
+import { ChatCommands } from "./ChatCommands";
 import type { ProjectOps } from "./ops";
 import { TrackerAccounts, TrackerLinks } from "./TrackerLinks";
 import { FieldListEditor } from "./FieldListEditor";
@@ -30,6 +31,7 @@ export function ProjectSettings({ project, ops }: { project: Project; ops: Proje
       <ChatChannels project={project} />
       <TrackerLinks owner={project.owner} number={project.number} />
       <TrackerAccounts />
+      <ChatCommands />
     </div>
   );
 }

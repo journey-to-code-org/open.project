@@ -94,3 +94,7 @@
 .pj-list-editor .inline-form { flex-wrap: wrap; }
 .pj-list-editor input[type="number"] { width: 5.5em; }
 .pj-removed input, .pj-removed select { text-decoration: line-through; opacity: 0.6; }
+
+/* Chat commands (D18) */
+.pj-link-code code { font-size: 1.05em; letter-spacing: 0.04em; }
+.pj-endpoint code { word-break: break-all; }

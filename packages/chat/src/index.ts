@@ -1,5 +1,5 @@
-// Outbound Slack and Teams notifiers, Slack signature verification and channel mapping (DESIGN.md 3.10, 4.6).
-// Chat is outbound only: the Slack verifier is built but no inbound route is registered (D18).
+// Slack and Teams: outbound notifiers and channel mapping (DESIGN.md 3.10, 4.6), and inbound commands (D18, ADR 0013):
+// Slack slash commands and Teams outgoing webhooks, acting as the GitHub person linked to the chat user.
 import type { ActingGateways } from "@open-project/core";
 import type { Store } from "@open-project/store";
 import { registerMappingChecker, type JobEvent, type JobEventSink, type Logger, type MappingChecker } from "@open-project/sync";
@@ -13,6 +13,8 @@ import type { ChatPlatform } from "./url-check";
 export * from "./notifier";
 export * from "./url-check";
 export * from "./signature";
+export * from "./teams-signature";
+export * from "./inbound";
 export * from "./format";
 export * from "./channels";
 export * from "./sink";
@@ -37,6 +39,8 @@ export interface ChatRuntimeDeps {
 /** What main.ts and the chat routes use. */
 export interface ChatRuntime {
   channels: ChatChannels;
+  /** Seals and opens Teams security tokens for the inbound routes (D18), as webhook URLs are sealed. */
+  cipher: { seal(s: string): string; open(s: string): string };
   checker: MappingChecker;
   /** The sink for a concrete outbox sink name (chat:<id>), or null for any other name. */
   sinkFor(name: string): JobEventSink | null;
@@ -78,6 +82,7 @@ export function registerChat(deps: ChatRuntimeDeps): ChatRuntime {
   if (deps.registerChecker !== false) registerMappingChecker(checker);
   const runtime: ChatRuntime = {
     channels,
+    cipher: deps.cipher,
     checker,
     sinkFor(name) {
       const id = chatSinkId(name);

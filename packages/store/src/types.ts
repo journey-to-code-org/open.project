@@ -235,6 +235,30 @@ export interface CalendarFeedInfo {
   updatedAt: string;
 }
 
+/** A chat platform with inbound commands (D18). */
+export type ChatPlatform = "slack" | "teams";
+
+/** A chat channel's command target: the project its commands work on (D18). Ids only. */
+export interface ChatInboundChannel {
+  platform: ChatPlatform;
+  /** Slack team id, or Teams tenant id. */
+  workspaceId: string;
+  channelId: string;
+  projectNodeId: string;
+  owner: string;
+  linkedBy: number;
+}
+
+/** A Teams outgoing webhook endpoint (D18). The security token is sealed and never leaves the store's caller unopened. */
+export interface TeamsEndpoint {
+  id: string;
+  label: string;
+  /** The sealed security token, or null until the person adds it. */
+  secretSealed: string | null;
+  createdBy: number;
+  createdAt: number;
+}
+
 export interface Store {
   // Delivery ledger and outbox: one transaction (DESIGN.md 6.2). Resolves false for a duplicate delivery.
   // An empty sink list records the delivery only. markDelivery is gone: this is the only ledger write.
@@ -334,6 +358,34 @@ export interface Store {
   createSession(githubId: number, ttlMs: number): Promise<string>;
   getSessionUser(sessionId: string): Promise<number | null>;
   deleteSession(sessionId: string): Promise<void>;
+
+  // Slack and Teams ↔ GitHub identity linking (D18, ADR 0013). externalUserId is "<workspace id>:<user id>". A signed-in
+  // person makes a code in the web app and types it in chat; the code is stored hashed and spent on first use.
+  createChatLinkCode(githubId: number, ttlMs: number): Promise<string>;
+  /** The GitHub id the code was made for, spending the code. Null for an unknown, used or expired code. */
+  consumeChatLinkCode(code: string): Promise<number | null>;
+  linkChatIdentity(platform: ChatPlatform, externalUserId: string, githubId: number): Promise<void>;
+  githubIdForChatIdentity(platform: ChatPlatform, externalUserId: string): Promise<number | null>;
+  /**
+   * Removes the link and every chat command channel the person set, so commands stop acting as them (ADR 0007, as for
+   * Discord unlinking). Their other chat identities stay linked.
+   */
+  unlinkChatIdentity(platform: ChatPlatform, externalUserId: string): Promise<void>;
+  /** The chat identities linked to a GitHub account, for the settings page. */
+  chatIdentitiesFor(githubId: number): Promise<{ platform: ChatPlatform; externalUserId: string; linkedAt: number }[]>;
+
+  // Chat command channels (D18)
+  setChatInboundChannel(c: ChatInboundChannel): Promise<void>;
+  getChatInboundChannel(platform: ChatPlatform, workspaceId: string, channelId: string): Promise<ChatInboundChannel | null>;
+
+  // Teams outgoing webhook endpoints (D18)
+  createTeamsEndpoint(e: { label: string; createdBy: number }): Promise<TeamsEndpoint>;
+  getTeamsEndpoint(id: string): Promise<TeamsEndpoint | null>;
+  listTeamsEndpoints(createdBy: number): Promise<TeamsEndpoint[]>;
+  /** Sets the sealed token on the person's own endpoint. False when it is not theirs or does not exist. */
+  setTeamsEndpointSecret(createdBy: number, id: string, secretSealed: string): Promise<boolean>;
+  /** Deletes the person's own endpoint. False when it is not theirs or does not exist. */
+  deleteTeamsEndpoint(createdBy: number, id: string): Promise<boolean>;
 
   // Discord ↔ GitHub identity linking (plan §8.3)
   createLinkCode(discordUserId: string, ttlMs: number): Promise<string>;

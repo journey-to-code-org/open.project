@@ -1,0 +1,12 @@
+/* Zubra registry components (src/zubra) read their colours from these custom properties. Each is mapped to
+   one of the app's own tokens (styles.css), so the components follow light, dark and data-theme with the app.
+   --muted, --accent and --warn are already the app's names with the same meaning. */
+:root {
+  --ink: var(--text);
+  --surface: var(--panel);
+  --sunken: var(--bg);
+  --hover: color-mix(in srgb, var(--text) 7%, var(--panel));
+  --danger: var(--err);
+  --column: color-mix(in srgb, var(--panel) 55%, var(--bg));
+  --column-over: color-mix(in srgb, var(--accent) 14%, var(--panel));
+}

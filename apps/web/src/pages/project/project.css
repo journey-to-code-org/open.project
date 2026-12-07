@@ -23,40 +23,73 @@
 .pj-details summary { cursor: pointer; color: var(--link); padding: 4px 0; }
 .pj-details textarea, .pj-draft-editor textarea { width: 100%; box-sizing: border-box; }
 
-/* Board */
-.pj-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min(280px, 85vw), 1fr); gap: 12px; overflow-x: auto; padding-bottom: 12px; min-width: 0; }
-.pj-column { background: color-mix(in srgb, var(--panel) 60%, var(--bg)); border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 8px; align-content: start; min-width: 0; }
-.pj-column-title { margin: 2px 4px 4px; font-size: 15px; }
-.pj-column-title:focus { outline: none; }
-.pj-column-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; min-height: 48px; }
-.pj-empty { padding: 8px 4px; }
+/* Board. Columns are Zubra kanban-columns (src/zubra/kanban-column.zb): their own scoped styles draw the column,
+   heading, count and drop highlight from the theme tokens in src/zubra/theme.css. */
+.pj-add-existing > summary { cursor: pointer; color: var(--link); padding: 2px 0; width: fit-content; }
+.pj-add-existing[open] > summary { margin-bottom: 8px; }
+.pj-board { position: relative; display: flex; gap: 12px; align-items: stretch; overflow-x: auto; padding-bottom: 12px; min-width: 0; }
+.pj-board:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.pj-column { flex: 1 0 min(272px, 85vw); max-width: 340px; min-height: 12rem; }
+.pj-column h2 { color: var(--muted); font-size: 12px; margin: 0; }
 
-.pj-card { display: grid; gap: 6px; }
+.pj-card { display: grid; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; line-height: 1.4; min-width: 0;
+  box-shadow: 0 1px 2px rgb(16 24 40 / 0.05); transition: border-color 0.12s, box-shadow 0.12s; }
+.pj-card:hover { border-color: var(--line-strong); box-shadow: 0 2px 8px rgb(16 24 40 / 0.08); }
 .pj-card:focus-visible, .pj-card:focus { outline: 2px solid var(--focus); outline-offset: 2px; }
 .pj-card.archived { border-style: dashed; }
 .pj-card[draggable="true"] { cursor: grab; }
-.pj-card-title { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.4; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
-.pj-card-ref { margin: 0; }
+.pj-card[draggable="true"]:active { cursor: grabbing; }
+.pj-card-top { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--muted); }
+.pj-card-ref { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pj-card-title { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.4; overflow-wrap: break-word; }
+.pj-card-title a { color: var(--text); text-decoration: none; }
+.pj-card-title a:hover { color: var(--link); text-decoration: underline; }
+.pj-card-open { all: unset; cursor: pointer; }
+.pj-card-open:hover { color: var(--link); text-decoration: underline; }
+.pj-card-open:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
+.pj-card-line { margin: 0; }
 .pj-labels { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
 .pj-labels-inline { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.pj-values { margin: 0; display: grid; gap: 2px; }
-.pj-values div { display: flex; flex-wrap: wrap; gap: 6px; }
+.pj-values { margin: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.pj-values div { display: inline-flex; gap: 4px; padding: 1px 8px; border-radius: 6px; background: var(--sunken); border: 1px solid var(--line); }
 .pj-values dt { color: var(--muted); }
-.pj-values dd { margin: 0; }
-.pj-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
-.pj-move select { max-width: 11rem; }
-.pj-small-button { font-size: 16px; border-color: var(--line); }
-.pj-small-button:disabled { opacity: 0.4; cursor: default; }
+.pj-values dd { margin: 0; font-weight: 600; }
+.pj-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
+.pj-assignees { list-style: none; margin: 0; padding: 0 0 0 6px; display: flex; }
+.pj-assignees li { margin-left: -6px; }
+.pj-avatar { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-size: 10px; font-weight: 700; letter-spacing: 0.02em;
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel)); color: var(--text); border: 2px solid var(--panel); }
+/* The actions menu's trigger: a quiet icon button (Zubra's default is a bordered button with a chevron). */
+.pj-card-menu .trigger { padding: 2px 8px; border-color: transparent; background: none; font-size: 18px; line-height: 1; color: var(--muted); }
+.pj-card-menu .trigger::after { display: none; }
+.pj-card-menu .trigger:hover, .pj-card-menu .trigger[aria-expanded="true"] { border-color: var(--line); background: var(--hover); color: var(--text); }
+.pj-card-menu .trigger:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
-/* Table */
-.pj-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); min-width: 0; }
-.pj-table { border-collapse: collapse; width: 100%; font-size: 14px; }
-.pj-table caption { text-align: left; padding: 8px 10px; color: var(--muted); }
-.pj-table th, .pj-table td { text-align: left; padding: 6px 10px; border-top: 1px solid var(--line); vertical-align: top; }
-.pj-table thead th { border-top: 0; white-space: nowrap; }
-.pj-table-title { font-weight: 400; min-width: 14rem; }
+.pj-column-add { display: grid; gap: 6px; margin-top: 8px; }
+.pj-column-add input { width: 100%; box-sizing: border-box; }
+.pj-column-add-actions { display: flex; gap: 6px; }
+.pj-column-add-button { all: unset; box-sizing: border-box; width: 100%; padding: 8px 10px; border-radius: 8px; color: var(--muted); cursor: pointer; font-size: 14px; }
+.pj-column-add-button:hover { background: var(--hover); color: var(--text); }
+.pj-column-add-button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+/* Table. Cells don't break words (the page's overflow-wrap: anywhere would split "feature" and "Edit"): short
+   columns stay on one line and the table scrolls inside its region instead. */
+.pj-table-wrap { position: relative; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); min-width: 0; }
+.pj-table { border-collapse: collapse; width: 100%; font-size: 14px; overflow-wrap: normal; }
+.pj-table caption { text-align: left; padding: 8px 12px; color: var(--muted); }
+.pj-table th, .pj-table td { text-align: left; padding: 8px 10px; border-top: 1px solid var(--line); vertical-align: middle; }
+.pj-table thead th { border-top: 0; white-space: nowrap; background: color-mix(in srgb, var(--panel) 55%, var(--bg)); }
+.pj-table tbody tr:hover { background: var(--hover); }
+.pj-table-title { font-weight: 400; min-width: 16rem; }
+.pj-table-title .pill { margin-left: 6px; }
+.pj-nowrap { white-space: nowrap; }
+.pj-table .label-chip { white-space: nowrap; overflow-wrap: normal; }
+.pj-table-actions { width: 1%; white-space: nowrap; text-align: right; }
+.pj-quiet { padding: 4px 10px; font-size: 13px; border-color: var(--line); }
 .pj-table tr:focus { outline: 2px solid var(--focus); outline-offset: -2px; }
-.pj-sort { background: none; border: 0; padding: 4px 0; font: inherit; font-weight: 600; color: var(--text); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line-strong); }
+.pj-sort { background: none; border: 0; padding: 4px 0; font: inherit; font-weight: 600; color: var(--text); cursor: pointer; text-decoration: none; }
+.pj-sort:hover { text-decoration: underline; }
+.pj-empty { padding: 8px 12px; }
 
 /* Item dialog and editors */
 .pj-item { display: grid; gap: 12px; }

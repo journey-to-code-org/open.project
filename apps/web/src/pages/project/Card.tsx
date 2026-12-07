@@ -1,36 +1,31 @@
 import type { Project, ProjectItem } from "@open-project/core";
 import { useId, type DragEvent } from "react";
-import { CommitSelect } from "../../components/CommitSelect";
 import { LabelChip } from "../../components/LabelChip";
+import DropdownMenu from "../../zubra/dropdown-menu.zb";
+import { cardMenu, type CardAction } from "./card-menu";
 import { editableFields, itemTitle, labelsOf, valueOf, type Group } from "./view-model";
 
 export interface CardProps {
   item: ProjectItem;
   project: Project;
-  /** The groups the "Move to" control offers (the board's grouping, or Status when ungrouped). */
+  /** The groups the menu can move the card to (the board's grouping, or Status when ungrouped). */
   moveGroups: Group[];
-  moveLabel: string;
   currentGroup: string;
   canMoveUp: boolean;
   canMoveDown: boolean;
   /** Shown instead of the draft title while a title save is in flight. */
   pendingTitle?: string;
-  /** Writes the move. Arrowing through the options sends only the final one (CommitSelect). */
-  onMoveToGroup: (groupKey: string) => Promise<unknown>;
-  onMove: (direction: "up" | "down") => void;
-  onOpen: () => void;
+  onAction: (action: CardAction) => void;
   onDragStart: (event: DragEvent) => void;
-  onDropBefore: (event: DragEvent) => void;
 }
 
 /**
- * One item on the board. Labels and milestone are read-only here; they are edited on the issue or pull request page (D46). Every control is a native element
- * with a label, so the card works with a keyboard: "Move to" changes the column, and Move up and Move down
- * reorder inside the column, the same writes a drag makes.
+ * One item on the board. Labels and milestone are read-only here; they are edited on the issue or pull request page (D46).
+ * Everything a drag does is also in the card's actions menu (a Zubra dropdown-menu: arrow keys, typing to jump,
+ * Escape), so the board works from the keyboard: Edit, Move up, Move down, and Move to each other column.
  */
-export function Card({ item, project, moveGroups, moveLabel, currentGroup, canMoveUp, canMoveDown, pendingTitle, onMoveToGroup, onMove, onOpen, onDragStart, onDropBefore }: CardProps) {
+export function Card({ item, project, moveGroups, currentGroup, canMoveUp, canMoveDown, pendingTitle, onAction, onDragStart }: CardProps) {
   const headingId = useId();
-  const moveId = useId();
   const c = item.content;
   const title = c.type === "DRAFT_ISSUE" && pendingTitle !== undefined ? pendingTitle : itemTitle(item);
   const values = editableFields(project)
@@ -38,36 +33,42 @@ export function Card({ item, project, moveGroups, moveLabel, currentGroup, canMo
     .filter((x) => x.value && x.value.display);
   const labels = labelsOf(item);
   const redacted = c.type === "REDACTED";
+  const linked = c.type === "ISSUE" || c.type === "PULL_REQUEST";
+  const menu = cardMenu({ moveGroups, currentGroup, canMoveUp, canMoveDown, redacted });
 
   return (
     <article
-      className={`card pj-card${item.isArchived ? " archived" : ""}`}
+      className={`pj-card${item.isArchived ? " archived" : ""}`}
       aria-labelledby={headingId}
       tabIndex={-1}
       data-item-id={item.id}
       draggable={!redacted}
       onDragStart={onDragStart}
-      onDragOver={(event) => event.preventDefault()}
-      onDrop={onDropBefore}
     >
-      <h3 id={headingId} className="pj-card-title">
+      <div className="pj-card-top">
         {c.type === "DRAFT_ISSUE" && <span className="pill">Draft</span>}
-        {(c.type === "ISSUE" || c.type === "PULL_REQUEST") && <span className={`pill ${c.state.toLowerCase()}`}>{c.type === "PULL_REQUEST" ? "PR" : "Issue"}</span>}
-        {item.isArchived && <span className="pill">Archived</span>}{" "}
-        {c.type === "ISSUE" || c.type === "PULL_REQUEST" ? (
+        {linked && <span className={`pill ${c.state.toLowerCase()}`}>{c.type === "PULL_REQUEST" ? "PR" : "Issue"}</span>}
+        {item.isArchived && <span className="pill">Archived</span>}
+        {linked && (
+          <span className="pj-card-ref" title={`${c.repository}#${c.number}`}>
+            {repoName(c.repository)}#{c.number}
+          </span>
+        )}
+      </div>
+      <h3 id={headingId} className="pj-card-title">
+        {linked ? (
           <a href={c.url} target="_blank" rel="noopener noreferrer">
             {title}
           </a>
+        ) : redacted ? (
+          <span className="muted">{title}</span>
         ) : (
-          <span className={redacted ? "muted" : undefined}>{title}</span>
+          <button type="button" className="pj-card-open" onClick={() => onAction({ kind: "edit" })}>
+            {title}
+          </button>
         )}
       </h3>
-      {(c.type === "ISSUE" || c.type === "PULL_REQUEST") && (
-        <p className="muted small pj-card-ref">
-          {c.repository}#{c.number}
-          {c.milestone && <> · Milestone: {c.milestone.title}</>}
-        </p>
-      )}
+      {linked && c.milestone && <p className="muted small pj-card-line">Milestone: {c.milestone.title}</p>}
       {labels.length > 0 && (
         <ul className="pj-labels" aria-label="Labels">
           {labels.map((l) => (
@@ -77,7 +78,6 @@ export function Card({ item, project, moveGroups, moveLabel, currentGroup, canMo
           ))}
         </ul>
       )}
-      {item.assignees.length > 0 && <p className="muted small">Assigned: {item.assignees.map((a) => `@${a.login}`).join(", ")}</p>}
       {values.length > 0 && (
         <dl className="pj-values small">
           {values.map(({ field, value }) => (
@@ -88,31 +88,44 @@ export function Card({ item, project, moveGroups, moveLabel, currentGroup, canMo
           ))}
         </dl>
       )}
-      <div className="pj-card-actions">
-        {!redacted && moveGroups.length > 1 && (
-          <span className="pj-move">
-            <label htmlFor={moveId} className="sr-only">
-              {moveLabel} for {title}
-            </label>
-            <CommitSelect id={moveId} data-control="move" value={currentGroup} onCommit={onMoveToGroup}>
-              {moveGroups.map((g) => (
-                <option key={g.key} value={g.key}>
-                  {g.title}
-                </option>
-              ))}
-            </CommitSelect>
-          </span>
+      <div className="pj-card-foot">
+        {item.assignees.length > 0 ? (
+          <ul className="pj-assignees" aria-label="Assignees">
+            {item.assignees.map((a) => (
+              <li key={a.id} title={`@${a.login}`}>
+                <span className="pj-avatar" aria-hidden="true">
+                  {a.login.slice(0, 2).toUpperCase()}
+                </span>
+                <span className="sr-only">@{a.login}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <span />
         )}
-        <button type="button" className="icon-button pj-small-button" data-control="up" disabled={redacted || !canMoveUp} aria-label={`Move ${title} up`} onClick={() => onMove("up")}>
-          <span aria-hidden="true">↑</span>
-        </button>
-        <button type="button" className="icon-button pj-small-button" data-control="down" disabled={redacted || !canMoveDown} aria-label={`Move ${title} down`} onClick={() => onMove("down")}>
-          <span aria-hidden="true">↓</span>
-        </button>
-        <button type="button" className="button" data-control="edit" onClick={onOpen} aria-label={`Edit ${title}`}>
-          Edit
-        </button>
+        {menu.length > 0 && (
+          <DropdownMenu
+            className="pj-card-menu"
+            data-control="actions"
+            items={menu.map(({ value, label, disabled }) => ({ value, label, disabled }))}
+            onItemselect={(event: CustomEvent<unknown>) => {
+              const picked = menu.find((m) => m.value === event.detail);
+              if (picked) onAction(picked.action);
+            }}
+          >
+            <span slot="label">
+              <span aria-hidden="true">⋯</span>
+              <span className="sr-only">Actions for {title}</span>
+            </span>
+          </DropdownMenu>
+        )}
       </div>
     </article>
   );
+}
+
+/** "open.project" from "journey-to-code-org/open.project": the owner is the same on nearly every card. */
+function repoName(repository: string): string {
+  const slash = repository.indexOf("/");
+  return slash >= 0 ? repository.slice(slash + 1) : repository;
 }

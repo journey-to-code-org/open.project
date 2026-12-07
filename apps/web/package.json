@@ -6,10 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "zubra:types": "tsx scripts/zubra-types.ts"
   },
   "dependencies": {
     "@open-project/core": "*",
+    "@zubra/runtime": "^6.0.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
@@ -17,6 +19,8 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "@zubra/compiler": "^6.0.6",
+    "@zubra/unplugin": "^6.0.6",
     "vite": "^8.4.0"
   }
 }

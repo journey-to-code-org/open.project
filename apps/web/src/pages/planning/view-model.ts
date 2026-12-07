@@ -90,6 +90,16 @@ export function laneTotals(lanes: SprintLane[]): { items: number; estimate: numb
   return { items, estimate };
 }
 
+/** How many of a lane's items are finished: closed issues and merged pull requests, as Analytics counts them. */
+export function laneFinished(items: ProjectItem[]): number {
+  return items.filter((item) => {
+    const c = item.content;
+    if (c.type === "ISSUE") return c.state === "CLOSED";
+    if (c.type === "PULL_REQUEST") return c.state === "MERGED" || Boolean(c.mergedAt);
+    return false;
+  }).length;
+}
+
 /** The item's number value for the estimate field, or null. */
 export function estimateOf(item: ProjectItem, estimateFieldId: string | null | undefined): number | null {
   if (!estimateFieldId) return null;

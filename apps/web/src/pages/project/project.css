@@ -16,6 +16,16 @@
 .pj-filter select { max-width: 14rem; }
 .pj-filter-text { flex: 1 1 220px; }
 .pj-filter-text input { width: 100%; box-sizing: border-box; }
+.pj-filter-search-row { display: flex; gap: 8px; }
+/* The panel's filters sit in the bar's own row on a wide screen. */
+.pj-filter-panel { display: contents; }
+.pj-filters-toggle { display: none; white-space: nowrap; }
+@media (max-width: 640px) {
+  .pj-filters-toggle { display: inline-block; }
+  .pj-filter-panel { display: none; }
+  .pj-filters.expanded .pj-filter-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; width: 100%; }
+  .pj-filters.expanded .pj-filter select { max-width: none; width: 100%; }
+}
 
 /* Adding items */
 .pj-add { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }

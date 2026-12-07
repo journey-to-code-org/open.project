@@ -1,6 +1,6 @@
 # 0014. The web app takes UI components from Zubra's registry
 
-**Status:** accepted (the board, on Zubra's `kanban-column` and `dropdown-menu`)
+**Status:** accepted (the board on `kanban-column` and `dropdown-menu`; Analytics on `line-chart` and `donut-chart`; Sprint on `progress-ring`)
 
 ## Context
 
@@ -35,5 +35,10 @@ for keyboard use and announced state. `@zubra/unplugin` makes a `.zb` import in 
   board still works from the keyboard. After a write from the menu, focus returns to the menu's button.
 - Each column adds drafts into itself (create, then set the column's field), so the board no longer needs the
   page-wide New draft form; the table keeps it.
+- Analytics draws throughput as a `line-chart` and items by status as a `donut-chart`; each chart's numbers stay in a
+  table under "Show the numbers", so nothing is only in a picture. Our copy of `line-chart` has a `digits` prop
+  (the registry's shows two decimals, for prices), set to 0 for counts.
+- Each Sprint lane with items shows a `progress-ring` of finished items (closed issues and merged pull requests, as
+  Analytics counts them). The ring is hidden from screen readers; the lane's text says the same count.
 - Next candidates: `modal-dialog` for the item editor, `tag-input` and `combo-box` for labels and assignees,
-  `segmented-control` for the view tabs, the charts for Sprint and Analytics, and `chat-message` for Discussions.
+  `segmented-control` for the view tabs, and `chat-message` for Discussions.

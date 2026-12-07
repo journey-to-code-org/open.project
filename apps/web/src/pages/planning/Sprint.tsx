@@ -4,12 +4,14 @@ import { clearField, getProject, setField } from "../../api/projects";
 import { Dialog } from "../../components/Dialog";
 import { LiveRegion } from "../../components/LiveRegion";
 import { useLiveInvalidation } from "../../live";
+import ProgressRing from "../../zubra/progress-ring.zb";
 import { IterationSetup } from "./IterationSetup";
 import {
   cardTitle,
   estimateOf,
   formatRange,
   iterationFields,
+  laneFinished,
   laneIdFor,
   laneTotals,
   moveAction,
@@ -242,19 +244,30 @@ function Lane({
 }) {
   const b = lane.bucket;
   const headingId = `${ids}-lane-${lane.key}`;
+  const finished = laneFinished(lane.items);
   return (
     <section className={`sprint-lane${lane.current ? " current" : ""}${b.completed ? " completed" : ""}`} aria-labelledby={headingId}>
       <header className="sprint-lane-head">
-        <h3 id={headingId}>
-          {b.title}
-          {lane.current && <span className="sprint-badge">Current</span>}
-          {b.completed && <span className="sprint-badge muted-badge">Completed</span>}
-        </h3>
-        {b.iterationId && <p className="muted small">{formatRange(b.startDate, lane.lastDay)}</p>}
-        <p className="small">
-          {b.items} item{b.items === 1 ? "" : "s"}
-          {b.estimateTotal !== null && <> · estimate {b.estimateTotal}</>}
-        </p>
+        <div className="sprint-lane-text">
+          <h3 id={headingId}>
+            {b.title}
+            {lane.current && <span className="sprint-badge">Current</span>}
+            {b.completed && <span className="sprint-badge muted-badge">Completed</span>}
+          </h3>
+          {b.iterationId && <p className="muted small">{formatRange(b.startDate, lane.lastDay)}</p>}
+          <p className="small">
+            {b.items} item{b.items === 1 ? "" : "s"}
+            {b.estimateTotal !== null && <> · estimate {b.estimateTotal}</>}
+            {b.iterationId && lane.items.length > 0 && <> · {finished} finished</>}
+          </p>
+        </div>
+        {b.iterationId && lane.items.length > 0 && (
+          <ProgressRing className="sprint-progress" value={finished} max={lane.items.length} label={`${b.title} finished`} aria-hidden="true">
+            <span>
+              {finished}/{lane.items.length}
+            </span>
+          </ProgressRing>
+        )}
       </header>
       {lane.items.length === 0 ? (
         <p className="muted small sprint-lane-empty">No items.</p>

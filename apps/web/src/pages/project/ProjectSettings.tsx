@@ -10,6 +10,7 @@ import { TrackerAccounts, TrackerLinks } from "./TrackerLinks";
 import { FieldListEditor } from "./FieldListEditor";
 import { listEditing } from "./field-lists";
 import { fieldAdmin } from "./view-model";
+import { ColumnLimits } from "./ColumnLimits";
 
 const OPTION_COLORS = ["GRAY", "BLUE", "GREEN", "YELLOW", "ORANGE", "RED", "PINK", "PURPLE"] as const;
 const TYPE_NAME: Record<string, string> = {
@@ -27,6 +28,7 @@ export function ProjectSettings({ project, ops }: { project: Project; ops: Proje
     <div className="pj-settings">
       <General project={project} ops={ops} />
       <Fields project={project} ops={ops} />
+      <ColumnLimits project={project} />
       <Automations project={project} />
       <ChatChannels project={project} />
       <TrackerLinks owner={project.owner} number={project.number} />

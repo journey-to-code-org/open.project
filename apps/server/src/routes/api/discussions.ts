@@ -154,6 +154,25 @@ export async function discussionRoutes(app: FastifyInstance, opts: ApiOptions) {
     return view;
   });
 
+  /**
+   * The next page of a discussion's top-level comments (50, each with its first 20 replies), after the detail's
+   * commentsNextCursor. By node id, which the page already has; GitHub answers 404 for a discussion the caller cannot read.
+   */
+  app.get<{ Params: { id: string }; Querystring: { cursor: string } }>(
+    "/api/discussions/:id/comments",
+    {
+      schema: {
+        params: { type: "object", required: ["id"], properties: { id: fragments.node } },
+        querystring: { type: "object", required: ["cursor"], additionalProperties: false, properties: { cursor: fragments.cursor } },
+      },
+    },
+    async (req) => {
+      const g = await gw(req.githubId);
+      const page = await g.discussions.comments(req.params.id, { first: 50, after: req.query.cursor });
+      return { comments: page.items, nextCursor: page.nextCursor };
+    },
+  );
+
   async function conversionOf(g: ActingGateways, discussionId: string): Promise<DiscussionConversion | null> {
     const link = await opts.store.issueForDiscussion(discussionId);
     if (!link) return null;

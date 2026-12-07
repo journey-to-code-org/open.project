@@ -259,6 +259,15 @@ export interface TeamsEndpoint {
   createdAt: number;
 }
 
+/** A work-in-progress limit on one board column: an option of a single-select field (Status or another). */
+export interface ColumnLimit {
+  projectNodeId: string;
+  fieldId: string;
+  optionId: string;
+  limit: number;
+  setBy: number;
+}
+
 export interface Store {
   // Delivery ledger and outbox: one transaction (DESIGN.md 6.2). Resolves false for a duplicate delivery.
   // An empty sink list records the delivery only. markDelivery is gone: this is the only ledger write.
@@ -489,4 +498,10 @@ export interface Store {
   revokeCalendarFeed(githubId: number, id: string): Promise<boolean>;
 
   close(): Promise<void>;
+
+  // Board column limits (migration 013). Ids only; the routes check access with GitHub.
+  /** The project's column limits, for every field. */
+  columnLimits(projectNodeId: string): Promise<ColumnLimit[]>;
+  /** Sets one column's limit (1 to 999), or removes it when limit is null. */
+  setColumnLimit(input: { projectNodeId: string; fieldId: string; optionId: string; limit: number | null; setBy: number }): Promise<void>;
 }

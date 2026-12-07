@@ -19,6 +19,7 @@ import type {
   OwnerNotice,
   Store,
   TeamsEndpoint,
+  ColumnLimit,
   TrackerAccount,
   TrackerCategory,
   TrackerLink,
@@ -259,6 +260,25 @@ export class PostgresStore implements Store {
     );
     const row = r.rows[0];
     return row ? { platform, workspaceId, channelId, projectNodeId: row.project_node_id as string, owner: row.owner_login as string, linkedBy: Number(row.linked_by) } : null;
+  }
+  async columnLimits(projectNodeId: string): Promise<ColumnLimit[]> {
+    const r = await this.pool.query(
+      "SELECT project_node_id, field_id, option_id, wip_limit, set_by FROM project_column_limits WHERE project_node_id = $1 ORDER BY field_id, option_id",
+      [projectNodeId],
+    );
+    return r.rows.map((row) => ({ projectNodeId: row.project_node_id, fieldId: row.field_id, optionId: row.option_id, limit: row.wip_limit, setBy: Number(row.set_by) }));
+  }
+  async setColumnLimit(input: { projectNodeId: string; fieldId: string; optionId: string; limit: number | null; setBy: number }): Promise<void> {
+    if (input.limit === null) {
+      await this.pool.query("DELETE FROM project_column_limits WHERE project_node_id = $1 AND field_id = $2 AND option_id = $3", [input.projectNodeId, input.fieldId, input.optionId]);
+      return;
+    }
+    if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 999) throw new RangeError("A column limit is a whole number from 1 to 999");
+    await this.pool.query(
+      `INSERT INTO project_column_limits (project_node_id, field_id, option_id, wip_limit, set_by) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (project_node_id, field_id, option_id) DO UPDATE SET wip_limit = EXCLUDED.wip_limit, set_by = EXCLUDED.set_by, updated_at = now()`,
+      [input.projectNodeId, input.fieldId, input.optionId, input.limit, input.setBy],
+    );
   }
   async createTeamsEndpoint(e: { label: string; createdBy: number }) {
     const r = await this.pool.query(

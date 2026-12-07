@@ -1,4 +1,4 @@
-import { Component, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from "react";
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from "react";
 import * as api from "./api";
 import { ApiError, REAUTH_EVENT } from "./api/client";
 import { ConfirmTrackerLink } from "./components/ConfirmTrackerLink";
@@ -9,12 +9,15 @@ import { formatRoute, parseRoute, type Route } from "./router";
 import { SignIn } from "./pages/SignIn";
 import { SignedInLogin } from "./signed-in";
 import { Home } from "./pages/Home";
-import { ProjectPage } from "./pages/project/ProjectPage";
-import { RepoPage } from "./pages/repo/RepoPage";
-import { IssuePage } from "./pages/repo/IssuePage";
-import { PullPage } from "./pages/pulls/PullPage";
-import { DiscussionPage } from "./pages/discussions/DiscussionPage";
-import { CalendarPage } from "./pages/calendar/CalendarPage";
+
+// Each page's code loads when the page is first opened, so the first load (and the installed app on a phone)
+// downloads only the shell, the sign-in page and Home. A failed chunk load reaches the ErrorBoundary below.
+const ProjectPage = lazy(() => import("./pages/project/ProjectPage").then((m) => ({ default: m.ProjectPage })));
+const RepoPage = lazy(() => import("./pages/repo/RepoPage").then((m) => ({ default: m.RepoPage })));
+const IssuePage = lazy(() => import("./pages/repo/IssuePage").then((m) => ({ default: m.IssuePage })));
+const PullPage = lazy(() => import("./pages/pulls/PullPage").then((m) => ({ default: m.PullPage })));
+const DiscussionPage = lazy(() => import("./pages/discussions/DiscussionPage").then((m) => ({ default: m.DiscussionPage })));
+const CalendarPage = lazy(() => import("./pages/calendar/CalendarPage").then((m) => ({ default: m.CalendarPage })));
 
 type Me = { githubId: number; login: string | null };
 
@@ -78,7 +81,9 @@ export function App() {
       {banner === "tracker-expired" && <div className="banner warn">That tracker link expired. Create the ticket again to get a new one.</div>}
       <SignedInLogin.Provider value={me.login}>
         <ErrorBoundary key={key}>
-          <Page route={route} />
+          <Suspense fallback={<p className="muted page-loading">Loading…</p>}>
+            <Page route={route} />
+          </Suspense>
         </ErrorBoundary>
       </SignedInLogin.Provider>
     </Layout>

@@ -2,6 +2,7 @@ import {
   createActingGateways,
   DiscussionsDisabledError,
   GraphQLRequestError,
+  NotFoundError,
   type ActingGateways,
   type Category,
   type DiscussionDetail,
@@ -120,6 +121,7 @@ function fakeGateways(opts: { repo?: Partial<RepoInfo>; detail?: Partial<Discuss
       vote: vi.fn(track("vote", undefined)),
       markAnswer: vi.fn(track("markAnswer", undefined)),
       setState: vi.fn(track("setState", undefined)),
+      comments: vi.fn(track("comments", { items: [{ id: "DC_51", author: "ada", body: "later", createdAt: "2026-11-05T00:00:00Z", url: null, isAnswer: false, replies: [], replyCount: 0 }], nextCursor: null })),
     },
     issues: {
       create: vi.fn(track("createIssue", issue)),
@@ -593,5 +595,24 @@ describe("helpers", () => {
     expect(body.length).toBeLessThanOrEqual(65536);
     expect(body.endsWith(d.url)).toBe(true);
     expect(conversionBody(d, `See ${d.url}`)).toBe(`See ${d.url}`);
+  });
+});
+
+describe("GET more discussion comments", () => {
+  it("returns the next page after the cursor, as the signed-in person", async () => {
+    const { g, acting } = fakeGateways();
+    const { call } = await start(acting);
+    const res = await call("GET", "/api/discussions/D_kwDO123/comments?cursor=Y3Vyc29yOjUw");
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ comments: [{ id: "DC_51", body: "later" }], nextCursor: null });
+    expect(g.discussions.comments).toHaveBeenCalledWith("D_kwDO123", { first: 50, after: "Y3Vyc29yOjUw" });
+  });
+
+  it("needs a cursor, and answers 404 when GitHub says the discussion is not there for the caller", async () => {
+    const { g, acting } = fakeGateways();
+    const { call } = await start(acting);
+    expect((await call("GET", "/api/discussions/D_kwDO123/comments")).statusCode).toBe(400);
+    g.discussions.comments.mockRejectedValueOnce(new NotFoundError("Discussion D_x"));
+    expect((await call("GET", "/api/discussions/D_x/comments?cursor=abc")).statusCode).toBe(404);
   });
 });

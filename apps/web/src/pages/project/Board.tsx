@@ -2,7 +2,9 @@ import type { Project, ProjectItem } from "@open-project/core";
 import { useId, useRef, useState } from "react";
 import * as api from "../../api";
 import KanbanColumn from "../../zubra/kanban-column.zb";
+import type { ColumnLimitView } from "../../api/projects";
 import { Card } from "./Card";
+import { limitFor } from "./ColumnLimits";
 import type { CardAction } from "./card-menu";
 import { addDraftToGroup, moveToGroup, type ProjectOps } from "./ops";
 import { dropPosition, groupItems, groupKeyOf, itemTitle, moveWithinColumn, type Group } from "./view-model";
@@ -17,6 +19,8 @@ export interface BoardProps {
   pendingTitles: Record<string, string>;
   /** Drafts on a public project are public writes, so adding one sends the confirmation (D48). */
   projectPublic: boolean;
+  /** Work-in-progress limits per column (Settings, Column limits). */
+  limits?: ColumnLimitView[];
 }
 
 /** The drag data a card carries: Zubra's kanban-column reads this type and reports the drop as `carddrop`. */
@@ -28,7 +32,7 @@ export const CARD_DRAG_TYPE = "application/x-card";
  * it among a column's cards puts it there (moveItem). The card's actions menu makes the same writes from the
  * keyboard. Each column has an "Add a draft" button that creates the draft already in that column.
  */
-export function Board({ project, items, group, ops, pendingTitles, projectPublic }: BoardProps) {
+export function Board({ project, items, group, ops, pendingTitles, projectPublic, limits = [] }: BoardProps) {
   const groups = groupItems(project, items, group);
   const grouped = groups[0]?.fieldId !== null;
   // Without grouping, the card's "Move to" items still set Status.
@@ -76,7 +80,7 @@ export function Board({ project, items, group, ops, pendingTitles, projectPublic
   return (
     <div className="pj-board" role="region" aria-label="Board columns" tabIndex={0}>
       {groups.map((g) => (
-        <KanbanColumn key={g.key} className="pj-column" data-group={g.key} heading={g.title} count={g.items.length} onCarddrop={(event) => void drop(g, event.detail)}>
+        <KanbanColumn key={g.key} className="pj-column" data-group={g.key} heading={g.title} count={g.items.length} limit={limitFor(limits, g.fieldId, g.optionId)} onCarddrop={(event) => void drop(g, event.detail)}>
           {g.items.map((item, index) => (
             <Card
               key={item.id}

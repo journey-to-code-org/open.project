@@ -37,6 +37,10 @@ interface NavItem {
  * Navigation targets follow the current context. Without an owner or repository the links go to the
  * home page, which has forms for opening one.
  */
+function planningView(view: Extract<Route, { name: "project" }>["view"]): boolean {
+  return view === "sprint" || view === "analytics";
+}
+
 function navItems(route: Route): NavItem[] {
   const { owner, repo, project } = contextOf(route);
   const ownerHref = owner ? formatRoute({ name: "owner", owner }) : formatRoute({ name: "home" });
@@ -49,12 +53,14 @@ function navItems(route: Route): NavItem[] {
     {
       label: "Projects",
       href: ownerHref,
-      current: route.name === "owner" || route.name === "project",
+      // Sprint and Analytics belong to Planning, so only one item is ever the current page.
+      current: route.name === "owner" || (route.name === "project" && !planningView(route.view)),
     },
     {
       label: "Repos",
       href: repoOverview,
-      current: route.name === "repo" || route.name === "issue",
+      // The Pull requests and Discussions tabs belong to their own items.
+      current: route.name === "issue" || (route.name === "repo" && route.tab !== "pulls" && route.tab !== "discussions"),
     },
     {
       label: "Pull requests",
@@ -69,7 +75,7 @@ function navItems(route: Route): NavItem[] {
     {
       label: "Planning",
       href: sprint,
-      current: route.name === "project" && (route.view === "sprint" || route.view === "analytics"),
+      current: route.name === "project" && planningView(route.view),
     },
     {
       label: "Calendar feed",

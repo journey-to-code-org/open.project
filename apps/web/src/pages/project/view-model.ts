@@ -111,6 +111,11 @@ export function hasFilters(state: ViewState): boolean {
   return Boolean(state.text.trim() || state.assignee || state.label || state.status || Object.keys(state.fields).length);
 }
 
+/** How many choice filters are set (search text aside): the count on the phone layout's Filters button. */
+export function activeFilterCount(state: ViewState): number {
+  return [state.assignee, state.label, state.status].filter(Boolean).length + Object.keys(state.fields).length + (state.archived !== "exclude" ? 1 : 0);
+}
+
 // ---- fields ----
 
 /** Field types open.project can create, edit, rename and delete. Anything else is a built-in field (schema:25727). */

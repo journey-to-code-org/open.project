@@ -1,4 +1,5 @@
 import type { FieldValue, Project, ProjectItem } from "@open-project/core";
+import type { SprintLane } from "./view-model";
 import { describe, expect, it } from "vitest";
 import {
   addDays,
@@ -8,6 +9,8 @@ import {
   formatDays,
   isRealDate,
   iterationFields,
+  laneFinished,
+  laneMoves,
   laneTotals,
   moveAction,
   numberFields,
@@ -202,5 +205,47 @@ describe("analytics helpers", () => {
     expect(addDays("2026-02-28", 1)).toBe("2026-03-01");
     expect(isRealDate("2028-02-29")).toBe(true);
     expect(todayYmd(new Date(2026, 0, 5, 23, 30))).toBe("2026-01-05");
+  });
+});
+
+describe("laneFinished", () => {
+  const linked = (type: "ISSUE" | "PULL_REQUEST", state: string, mergedAt: string | null = null): ProjectItem => ({
+    id: `${type}-${state}`,
+    status: null,
+    content: { type, id: "C", number: 1, title: "t", url: "u", state, repository: "o/r", mergedAt },
+    assignees: [],
+    fields: [],
+  });
+  const draft: ProjectItem = { id: "d", status: null, content: { type: "DRAFT_ISSUE", id: "D", title: "t", body: "" }, assignees: [], fields: [] };
+
+  it("counts closed issues and merged pull requests, as Analytics does", () => {
+    const items = [linked("ISSUE", "CLOSED"), linked("ISSUE", "OPEN"), linked("PULL_REQUEST", "MERGED"), linked("PULL_REQUEST", "CLOSED"), draft];
+    expect(laneFinished(items)).toBe(2);
+  });
+
+  it("counts a pull request with a merge time even when its state is read as closed", () => {
+    expect(laneFinished([linked("PULL_REQUEST", "CLOSED", "2026-12-01T00:00:00Z")])).toBe(1);
+  });
+});
+
+describe("laneMoves", () => {
+  const lane = (key: string, iterationId: string | null, title: string, completed = false): SprintLane => ({
+    key,
+    bucket: { iterationId, title, startDate: null, durationDays: null, items: 0, estimateTotal: null, completed },
+    items: [],
+    current: false,
+    lastDay: null,
+  });
+  const lanes = [lane("it1", "it1", "Sprint 1", true), lane("it2", "it2", "Sprint 2"), lane("unscheduled", null, "No iteration")];
+
+  it("offers every other lane, says completed, and clears the iteration for No iteration", () => {
+    expect(laneMoves(lanes, lanes[1]!)).toEqual([
+      { value: "it1", label: "Move to Sprint 1 (completed)", to: "it1" },
+      { value: "unscheduled", label: "Remove from its iteration", to: null },
+    ]);
+  });
+
+  it("offers the iterations to an unscheduled item", () => {
+    expect(laneMoves(lanes, lanes[2]!).map((m) => m.to)).toEqual(["it1", "it2"]);
   });
 });

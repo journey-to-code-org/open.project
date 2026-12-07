@@ -1,0 +1,30 @@
+/* The signed-out page: a short pitch with the sign-in, a hub diagram (GitHub with the places it syncs around it),
+   and three features. Colours are the app's tokens, so it follows light and dark. */
+.signin { max-width: 1080px; margin: 0 auto; padding: 48px 20px 64px; display: grid; gap: 48px; }
+.signin-hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+.signin-kicker { margin: 0 0 12px; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.signin h1 { margin: 0 0 16px; font-size: clamp(30px, 4.4vw, 46px); line-height: 1.1; letter-spacing: -0.025em; }
+.signin-lede { margin: 0 0 24px; font-size: 17px; line-height: 1.6; color: var(--muted); max-width: 52ch; }
+.signin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 0; }
+.signin-cta { padding: 12px 22px; font-size: 16px; }
+
+.signin-hub { --size: min(360px, 80vw); position: relative; width: var(--size); height: var(--size); margin: 0 auto; }
+.signin-hub::before { content: ""; position: absolute; inset: 14%; border-radius: 50%; border: 2px dashed var(--line-strong); opacity: 0.6; }
+.signin-hub-center { position: absolute; inset: 34%; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--accent-ink);
+  font-weight: 800; font-size: 20px; box-shadow: 0 0 0 10px color-mix(in srgb, var(--accent) 18%, transparent), 0 12px 32px rgb(16 24 40 / 0.18); }
+.signin-hub-ring { list-style: none; margin: 0; padding: 0; }
+.signin-hub-ring li { --angle: calc(360deg / var(--n) * var(--i) - 90deg); position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%) rotate(var(--angle)) translateX(calc(var(--size) * 0.36)) rotate(calc(-1 * var(--angle)));
+  padding: 6px 12px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; font-weight: 600; white-space: nowrap;
+  box-shadow: 0 2px 8px rgb(16 24 40 / 0.08); }
+
+.signin-features { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; }
+.signin-features li { padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.signin-features h2 { margin: 0 0 8px; font-size: 16px; }
+.signin-features p { margin: 0; color: var(--muted); line-height: 1.55; font-size: 14px; }
+
+@media (max-width: 760px) {
+  .signin { padding-top: 28px; gap: 32px; }
+  .signin-hero { grid-template-columns: 1fr; gap: 28px; }
+  .signin-hub { --size: min(300px, 82vw); }
+}

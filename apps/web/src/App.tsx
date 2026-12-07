@@ -6,6 +6,8 @@ import { Layout } from "./components/Layout";
 import { keepHeadingFocus } from "./focus";
 import { useLiveInvalidation, type LiveScope, type LiveStatus } from "./live";
 import { formatRoute, parseRoute, type Route } from "./router";
+import { SignIn } from "./pages/SignIn";
+import { SignedInLogin } from "./signed-in";
 import { Home } from "./pages/Home";
 import { ProjectPage } from "./pages/project/ProjectPage";
 import { RepoPage } from "./pages/repo/RepoPage";
@@ -61,7 +63,7 @@ export function App() {
   }, [key]);
 
   if (me === null) return <main className="center">Loading…</main>;
-  if (me === "anon") return <SignIn error={signInError} />;
+  if (me === "anon") return <SignIn error={signInError ? signInErrorText(signInError) : null} />;
 
   return (
     <Layout route={route} login={me.login} onSignOut={signOut} mainRef={mainRef}>
@@ -74,9 +76,11 @@ export function App() {
       {banner === "expired" && <div className="banner warn">That Discord link expired. Run /link again.</div>}
       {banner === "confirm-tracker" && <ConfirmTrackerLink login={me.login} />}
       {banner === "tracker-expired" && <div className="banner warn">That tracker link expired. Create the ticket again to get a new one.</div>}
-      <ErrorBoundary key={key}>
-        <Page route={route} />
-      </ErrorBoundary>
+      <SignedInLogin.Provider value={me.login}>
+        <ErrorBoundary key={key}>
+          <Page route={route} />
+        </ErrorBoundary>
+      </SignedInLogin.Provider>
     </Layout>
   );
 }
@@ -250,23 +254,6 @@ const SIGN_IN_ERRORS = new Map<string, string>([["access_denied", "You declined 
 /** The sentence for a sign-in that did not finish. The raw value from the address is never shown. */
 export function signInErrorText(code: string): string {
   return SIGN_IN_ERRORS.get(code) ?? "GitHub sign-in did not finish. Try again.";
-}
-
-function SignIn({ error }: { error: string | null }) {
-  return (
-    <main className="center hero">
-      <h1>open.project</h1>
-      <p>Plan GitHub Projects boards from one place. Every change reads and writes GitHub as you.</p>
-      {error && (
-        <p className="banner warn" role="alert">
-          {signInErrorText(error)}
-        </p>
-      )}
-      <a className="button primary" href="/auth/github/login">
-        Sign in with GitHub
-      </a>
-    </main>
-  );
 }
 
 function Page({ route }: { route: Route }) {

@@ -74,9 +74,9 @@ export function TableView({ project, items, sort, onSort, ops }: TableViewProps)
                   )}
                   {item.isArchived && <span className="pill">Archived</span>}
                 </th>
-                <td>{c.type === "DRAFT_ISSUE" ? "Draft" : c.type === "ISSUE" ? "Issue" : c.type === "PULL_REQUEST" ? "Pull request" : ""}</td>
-                <td>{linked ? `${c.repository}#${c.number}` : ""}</td>
-                {project.status && <td>{item.status?.name ?? ""}</td>}
+                <td className="pj-nowrap">{c.type === "DRAFT_ISSUE" ? "Draft" : c.type === "ISSUE" ? "Issue" : c.type === "PULL_REQUEST" ? "Pull request" : ""}</td>
+                <td className="pj-nowrap">{linked ? <span title={`${c.repository}#${c.number}`}>{shortRef(c.repository, c.number)}</span> : ""}</td>
+                {project.status && <td className="pj-nowrap">{item.status?.name ?? ""}</td>}
                 <td>{item.assignees.map((a) => `@${a.login}`).join(", ")}</td>
                 <td>
                   <span className="pj-labels-inline">
@@ -87,10 +87,10 @@ export function TableView({ project, items, sort, onSort, ops }: TableViewProps)
                 </td>
                 <td>{linked ? (c.milestone?.title ?? "") : ""}</td>
                 {fields.map((f) => (
-                  <td key={f.id}>{valueOf(item, f.id)?.display ?? ""}</td>
+                  <td key={f.id} className="pj-nowrap">{valueOf(item, f.id)?.display ?? ""}</td>
                 ))}
-                <td>
-                  <button type="button" className="button" data-control="edit" aria-label={`Edit ${itemTitle(item)}`} onClick={() => ops.openItem(item.id)}>
+                <td className="pj-table-actions">
+                  <button type="button" className="button pj-quiet" data-control="edit" aria-label={`Edit ${itemTitle(item)}`} onClick={() => ops.openItem(item.id)}>
                     Edit
                   </button>
                 </td>
@@ -102,4 +102,10 @@ export function TableView({ project, items, sort, onSort, ops }: TableViewProps)
       {rows.length === 0 && <p className="muted pj-empty">No items match these filters.</p>}
     </div>
   );
+}
+
+/** "open.project#41" for "journey-to-code-org/open.project": the owner is the project's on nearly every row (the full name is the tooltip). */
+function shortRef(repository: string, number: number): string {
+  const slash = repository.indexOf("/");
+  return `${slash >= 0 ? repository.slice(slash + 1) : repository}#${number}`;
 }

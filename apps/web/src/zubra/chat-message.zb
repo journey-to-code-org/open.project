@@ -1,0 +1,87 @@
+<!--
+  One message: avatar, author, time, text (with @mentions and links picked out), the message it
+  replies to, and reactions. `me` is the signed-in user's name: their messages, mentions of them and
+  their reactions are marked.
+  open.project changes (this copy): the default slot replaces the plain-text body (a Markdown render),
+  the `actions` slot sits under it, `toolbar={false}` leaves out the hover toolbar (GitHub discussion
+  comments have no reactions here), and the time shows the date as well, in a <time datetime>.
+  @slot - The message body; the plain text with mentions and links when empty.
+  @slot actions - Buttons under the message.
+  @fires reacttoggle - A reaction was toggled; `detail` is the emoji.
+  @fires reply - Reply was chosen.
+-->
+<script>
+  import { emit, hasSlot } from '@zubra/runtime'
+
+  const hasActions = hasSlot('actions')
+
+  const QUICK = ["👍", "🎉", "❤️", "😂"]
+  const mine = message.author === me
+  const initials = message.author.split(/[\s_-]+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase()
+  // A hue per author, at a CIE lightness where white initials are at least 4.5:1 on every hue.
+  const hue = [...message.author].reduce((sum, char) => sum + char.charCodeAt(0) * 47, 0) % 360
+  const when = new Date(message.time)
+  const time = Number.isNaN(when.getTime()) ? "" : when.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })
+  const stamp = Number.isNaN(when.getTime()) ? "" : when.toISOString()
+  const reactions = Object.entries(message.reactions ?? {}).filter(([, people]) => people.length > 0)
+  // Text as pieces, so mentions and links are elements, not HTML strings.
+  const pieces = message.text.split(/(@[A-Za-z]+|https?:\/\/\S+)/g).filter(Boolean).map((text, index) => ({
+    index,
+    text,
+    kind: text.startsWith("@") ? "mention" : /^https?:/.test(text) ? "link" : "text",
+    me: text.startsWith("@") && me.toLowerCase().startsWith(text.slice(1).toLowerCase()),
+  }))
+</script>
+<style>
+  :host { display: block; }
+  article { position: relative; display: grid; grid-template-columns: 2.25rem 1fr; gap: 0 0.7rem; padding: 0.45rem 1.25rem; }
+  article:hover { background: var(--hover, #f2f4f8); }
+  article.mentioned { background: var(--mention-wash, #fff4cc); box-shadow: inset 3px 0 var(--mention, #8a5a00); }
+  .avatar { grid-row: span 3; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 0.6rem; color: white; font-weight: 800; font-size: 0.8rem; }
+  header { display: flex; align-items: baseline; gap: 0.5rem; }
+  .author { font-weight: 700; }
+  .you { font-size: 0.7rem; font-weight: 700; color: var(--muted, #667085); }
+  time { font-size: 0.75rem; color: var(--muted, #667085); }
+  .quote { margin: 0.15rem 0 0.25rem; padding-left: 0.6rem; border-left: 3px solid var(--line, #d9dce3); color: var(--muted, #667085); font-size: 0.875rem; }
+  p { margin: 0; white-space: pre-wrap; word-break: break-word; }
+  .body { min-width: 0; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 0.35rem; }
+  .mention { padding: 0 0.15rem; border-radius: 0.3rem; background: var(--mention-wash, #fff4cc); color: var(--mention, #8a5a00); font-weight: 600; }
+  .mention.me { background: var(--mention, #8a5a00); color: white; }
+  a { color: var(--link, #2563eb); }
+  .reactions { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.35rem; }
+  .reactions button { display: inline-flex; gap: 0.3rem; align-items: center; padding: 0.05rem 0.5rem; border: 1px solid var(--line, #d9dce3); border-radius: 999px; background: var(--surface, #ffffff); color: inherit; font: inherit; font-size: 0.8125rem; cursor: pointer; }
+  .reactions button[aria-pressed=true] { border-color: var(--link, #2563eb); background: var(--mention-wash, #fff4cc); }
+  .tools { position: absolute; top: -0.9rem; right: 1rem; display: flex; opacity: 0; gap: 0.1rem; padding: 0.15rem; border: 1px solid var(--line, #d9dce3); border-radius: 0.55rem; background: var(--surface, #ffffff); box-shadow: 0 2px 8px #0002; }
+  /* Transparent rather than hidden, so the keyboard can reach it; it shows on hover or focus. */
+  article:hover .tools, .tools:focus-within { opacity: 1; }
+  .tools button { border: 0; background: none; padding: 0.15rem 0.35rem; border-radius: 0.35rem; cursor: pointer; font: inherit; color: inherit; }
+  .tools button:hover { background: var(--hover, #f2f4f8); }
+</style>
+<chat-message
+  me=""
+  toolbar={true}
+  message={{ id: "", author: "", text: "", time: 0, reactions: {}, replyTo: null }}
+>
+  <article class:mentioned={pieces.some((piece) => piece.me)} data-mine={mine ? "true" : "false"}>
+    <span class="avatar" style:background={`lch(46% 40 ${hue})`} aria-hidden="true">{initials}</span>
+    <header><span class="author">{message.author}</span><zb-if test={mine}><span class="you">YOU</span></zb-if><time datetime={stamp}>{time}</time></header>
+    <div zb-if={message.replyTo} class="quote">{message.replyTo?.author}: {message.replyTo?.text}</div>
+    <div class="body"><zb-slot><p><zb-each items={pieces} as="piece" key={piece.index}><zb-if test={piece.kind === "mention"}><span class="mention" class:me={piece.me}>{piece.text}</span><zb-else-if test={piece.kind === "link"}><a href={piece.text} target="_blank" rel="noopener">{piece.text}</a></zb-else-if><zb-else>{piece.text}</zb-else></zb-if></zb-each></p></zb-slot></div>
+    <div zb-if={reactions.length > 0} class="reactions">
+      <zb-each items={reactions} as="reaction" key={reaction[0]}>
+        <button
+          type="button"
+          aria-pressed={reaction[1].includes(me) ? "true" : "false"}
+          title={reaction[1].join(", ")}
+          onclick={() => emit('reacttoggle', reaction[0])}
+        >{reaction[0]} <b>{reaction[1].length}</b></button>
+      </zb-each>
+    </div>
+    <div zb-if={hasActions} class="actions"><zb-slot name="actions"></zb-slot></div>
+    <div zb-if={toolbar} class="tools" role="toolbar" aria-label="Message actions">
+      <zb-each items={QUICK} as="emoji" key={emoji}><button type="button" aria-label={`React ${emoji}`} onclick={() => emit('reacttoggle', emoji)}>{emoji}</button></zb-each>
+      <button type="button" class="reply" onclick={() => emit('reply')}>Reply</button>
+    </div>
+  </article>
+</chat-message>

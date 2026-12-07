@@ -18,21 +18,21 @@
 
 .discussion-comments { min-width: 0; }
 .discussion-comments h2 { margin: 8px 0; }
-/*
- * Comment rules sit under .discussion-page, so they do not reach the issue page (which has its own .comment rules).
- * The values are the ones this page shows today: repo.css loads after this file, so where both set a value, repo.css
- * wins (the comment padding and the list margin and gap), and the comment-head margin is repo.css's too.
- */
-.discussion-page .comment-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
-.reply-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.reply-list { margin-top: 10px; padding-left: 16px; border-left: 2px solid var(--line); min-width: 0; }
-.discussion-page .comment { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: grid; gap: 6px; min-width: 0; }
-.discussion-page .comment.answer { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
-.discussion-page .comment.reply { background: var(--bg); }
-.discussion-page .comment-head { margin: 0 0 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); }
-.discussion-page .comment-head b { color: var(--text); }
-.comment-actions { display: flex; flex-wrap: wrap; gap: 12px; }
-.comment-form { display: grid; gap: 8px; margin-top: 12px; max-width: 720px; }
+/* Comments are Zubra chat-messages (src/zubra/chat-message.zb, our copy: Markdown body slot, actions slot, no
+   reaction toolbar). A thread is the top-level comment with its replies indented under it; the answer is marked
+   with the accent. The composer (message-composer) sits under the list. */
+.discussion-page .comment-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 12px; min-width: 0; }
+.comment-thread { display: grid; gap: 6px; min-width: 0; }
+.discussion-page chat-message.comment { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.discussion-page chat-message.comment article { padding: 10px 14px; }
+.discussion-page chat-message.comment article:hover { background: none; }
+.comment-thread.answer > chat-message.comment { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.discussion-page chat-message .md, .discussion-page chat-message .body > * { margin-top: 2px; }
+.discussion-page chat-message .actions .link { font-size: 13px; }
+.reply-list { list-style: none; margin: 0 0 0 22px; padding: 0 0 0 14px; display: grid; gap: 6px; border-left: 2px solid var(--line); min-width: 0; }
+.reply-list chat-message.comment { background: var(--bg); }
+.comment-composer { display: grid; gap: 8px; margin-top: 16px; max-width: 760px; }
+.comment-composer textarea { min-height: 4.5rem; }
 
 .discussion-form { display: grid; gap: 12px; }
 .choice-list { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 0; display: grid; gap: 6px; min-width: 0; }
@@ -54,3 +54,8 @@
   .discussion-filters .field { max-width: none; }
   .choice { min-height: 44px; }
 }
+.comment-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+/* The composer draws its own box and focus ring; the app's textarea border would double it. */
+.comment-composer message-composer textarea, .comment-composer message-composer textarea:focus { border: 0; box-shadow: none; outline: none; background: none; }
+.comment-composer message-composer .box:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.comment-composer message-composer button.send:not(:disabled) { background: var(--accent); color: var(--accent-ink); }

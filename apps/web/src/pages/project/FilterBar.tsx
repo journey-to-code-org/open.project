@@ -1,6 +1,6 @@
 import type { Project } from "@open-project/core";
 import { useEffect, useId, useState } from "react";
-import { DEFAULT_VIEW, NONE, filterChoices, groupChoices, hasFilters, selectFields, type ArchivedState, type ViewState } from "./view-model";
+import { DEFAULT_VIEW, NONE, activeFilterCount, filterChoices, groupChoices, hasFilters, selectFields, type ArchivedState, type ViewState } from "./view-model";
 
 export interface FilterBarProps {
   project: Project;
@@ -15,6 +15,8 @@ const TEXT_DELAY_MS = 300;
 /**
  * Filters for the board and the table: text, assignee, label, status and each single-select field, plus
  * grouping and the archive state (a server argument). Every change is written to the URL by the page.
+ * On a narrow screen only the search shows until "Filters" is pressed (project.css hides the rest), so the
+ * board starts near the top of a phone. The button says how many filters are set.
  */
 export function FilterBar({ project, state, showGrouping, onChange }: FilterBarProps) {
   const ids = {
@@ -27,6 +29,9 @@ export function FilterBar({ project, state, showGrouping, onChange }: FilterBarP
   };
   const fieldBase = useId();
   const [text, setText] = useState(state.text);
+  const [expanded, setExpanded] = useState(false);
+  const panelId = useId();
+  const active = activeFilterCount(state);
   const choices = filterChoices(project);
   const fields = selectFields(project);
 
@@ -48,7 +53,7 @@ export function FilterBar({ project, state, showGrouping, onChange }: FilterBarP
   };
 
   return (
-    <form className="pj-filters" role="search" aria-label="Filter items" onSubmit={(event) => {
+    <form className={`pj-filters${expanded ? " expanded" : ""}`} role="search" aria-label="Filter items" onSubmit={(event) => {
       event.preventDefault();
       onChange({ ...state, text });
     }}>
@@ -56,8 +61,14 @@ export function FilterBar({ project, state, showGrouping, onChange }: FilterBarP
         <label htmlFor={ids.text} className="field-label">
           Search
         </label>
-        <input id={ids.text} type="search" value={text} maxLength={200} placeholder="Title, repository, label…" onChange={(event) => setText(event.target.value)} />
+        <div className="pj-filter-search-row">
+          <input id={ids.text} type="search" value={text} maxLength={200} placeholder="Title, repository, label…" onChange={(event) => setText(event.target.value)} />
+          <button type="button" className="button pj-filters-toggle" aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded((open) => !open)}>
+            {active > 0 ? `Filters (${active})` : "Filters"}
+          </button>
+        </div>
       </div>
+      <div className="pj-filter-panel" id={panelId}>
 
       <div className="pj-filter">
         <label htmlFor={ids.assignee} className="field-label">
@@ -149,6 +160,8 @@ export function FilterBar({ project, state, showGrouping, onChange }: FilterBarP
           <option value="include">Show archived too</option>
           <option value="only">Only archived</option>
         </select>
+      </div>
+
       </div>
 
       {hasFilters(state) && (

@@ -35,3 +35,56 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  # The production image (Dockerfile), as Railway builds it: build, migrate twice (migrations must be re-runnable),
+  # start in production mode, and check that it answers its health route and serves the web app.
+  image:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: open_project
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/open_project
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t open-project:ci .
+      - name: Migrate (twice)
+        run: |
+          docker run --rm --network host -e DATABASE_URL open-project:ci npm run db:migrate
+          docker run --rm --network host -e DATABASE_URL open-project:ci npm run db:migrate
+      - name: Start in production mode
+        run: |
+          openssl genrsa -out key.pem 2048
+          docker run -d --name app --network host \
+            -e NODE_ENV=production -e PORT=3000 -e DATABASE_URL \
+            -e PUBLIC_URL=https://ci.example.com \
+            -e SESSION_SECRET="$(openssl rand -hex 32)" -e TOKEN_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
+            -e GITHUB_APP_ID=1 -e GITHUB_APP_CLIENT_ID=Iv1.ci -e GITHUB_APP_CLIENT_SECRET=ci -e GITHUB_WEBHOOK_SECRET=ci \
+            -e GITHUB_APP_PRIVATE_KEY="$(cat key.pem)" \
+            open-project:ci
+      - name: Health and web app
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3000/healthz; then break; fi
+            sleep 2
+          done
+          curl -fsS http://localhost:3000/healthz | grep -q '"ok":true'
+          curl -fsS http://localhost:3000/ | grep -qi '<!doctype html>'
+          test "$(docker inspect -f '{{.Config.User}}' app)" = "node"
+      - name: Stops cleanly on SIGTERM
+        run: |
+          docker stop -t 20 app
+          test "$(docker inspect -f '{{.State.ExitCode}}' app)" = "0"
+      - if: failure()
+        run: docker logs app || true

@@ -38,6 +38,12 @@ production.
 - The server shuts down on `SIGTERM` in this order: it stops claiming jobs, waits up to 10 seconds for
   running jobs, closes live streams, then closes the server.
 
+## Deploying
+
+Railway is the supported host: `.railway/railway.ts` declares the web service and Postgres, and
+`docs/deploy-railway.md` walks through the first deploy. The root `Dockerfile` runs on any container host as well; run
+`npm run db:migrate` against the database before starting a new version.
+
 ## Environment variables
 
 Set these in `.env`. The groups follow `apps/server/src/config.ts`. A group marked "all, or none" must be set in full or

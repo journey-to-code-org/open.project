@@ -149,6 +149,21 @@ export const CHECKS: Check[] = [
     },
   },
   {
+    id: "LV14-actions-app",
+    title: "The GitHub Actions app id behind check runs (REPO_GATES checkAppId, default 15368)",
+    write: false,
+    async run(ctx) {
+      if (ctx.target.pull === null) return skip("pass --pull NUMBER of a pull request that ran a GitHub Actions workflow");
+      const [o, n] = splitRepo(ctx.target.repo);
+      const pull = await ctx.gw.pulls.get(o, n, ctx.target.pull);
+      const apps = [...new Set(pull.checks.checks.filter((c) => c.kind === "CHECK_RUN" && c.appId !== null).map((c) => c.appId))];
+      if (apps.length === 0) return skip("the pull request has no check runs with an app id");
+      return apps.includes(15368)
+        ? pass(`check runs come from app ${apps.join(", ")}; 15368 is among them`)
+        : fail(`check runs come from app ${apps.join(", ")}, not 15368: set checkAppId in REPO_GATES to the Actions app's id`);
+    },
+  },
+  {
     id: "LV22-options",
     title: "Editing options keeps item values when ids are sent, and clears a removed option (D21)",
     write: true,

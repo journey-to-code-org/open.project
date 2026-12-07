@@ -83,7 +83,8 @@ describe("runLiveChecks", () => {
     const { ops, gql, gw } = fakes();
     const results = await runLiveChecks({ gw, gql, login: "me", now: () => new Date("2026-12-07T00:00:00Z") }, { owner: "sandbox", repo: "sandbox/web", pull: null, write: false }, []);
     expect(results.filter((r) => r.outcome === "pass").map((r) => r.id)).toEqual(["LV8", "LV2-repo"]);
-    expect(results.filter((r) => r.outcome === "skip")).toHaveLength(CHECKS.filter((c) => c.write).length);
+    // Every write check, and the read that needs --pull.
+    expect(results.filter((r) => r.outcome === "skip")).toHaveLength(CHECKS.filter((c) => c.write).length + 1);
     expect(ops).toEqual([]);
   });
 

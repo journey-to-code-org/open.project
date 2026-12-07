@@ -246,7 +246,8 @@ The entry for potomac-hq looks like this. Replace the `mainMergers` login with t
 - The five required check names are the job names in potomac-hq's `ci.yml` (decision D40 denies
   label, milestone, branch and settings writes on potomac-hq; decision D24 explains why).
 - The Deploy job is not a gate. It shows as deploy status (decision D3 and ADR 0008).
-- `checkAppId` 15368 is the GitHub Actions app. **VERIFY** it against a live check run (LV14).
+- `checkAppId` 15368 is the GitHub Actions app. **VERIFY** it against a live check run (LV14):
+  `npm run live-check -- --owner ORG --repo ORG/REPO --pull N` reports the app id of a pull request's check runs.
 - **Owner fix in potomac-hq (not in this app).** The `ci.yml` check for a release PR compares `head_ref`
   only, so a fork branch named `staging` passes CI. The app blocks it (cross-repository PRs fail
   `release-head`), but CI should check `head.repo` too. Change that in potomac-hq's `ci.yml`.
@@ -342,18 +343,29 @@ Each item is a live check. None of them is claimed as done.
 - [ ] **LV13.** Discussions on a test repository with Discussions enabled: votes, answers and conversion.
       potomac-hq keeps Discussions disabled (decision D23).
 - [ ] **LV14.** Every VERIFY item in this page and in the code is checked against a recorded delivery or a
-      live response before the matching feature is called built. Named items: the merge head-mismatch
-      message; the `NEUTRAL` check conclusion for required checks; pending review rules; inline comment
-      placement; the PR file patch omission; milestone due dates; the webhook redelivery window; the App
-      delivery endpoints (D33); the `ProjectV2` public field (D48); and the Actions app id 15368.
+      live response before the matching feature is called built.
+      Settled from documentation on 2026-12-07 (no longer VERIFY in the code; a live run can still overturn them):
+      - Required checks: GitHub counts `success`, `skipped` and `neutral` as passing. The gates now treat `NEUTRAL` as
+        passing too, so they match GitHub's own merge rule (GitHub Docs, "Troubleshooting required status checks").
+      - Limits: 10 assignees and 100 labels per issue or pull request (GitHub Docs).
+      - Secondary rate limit without `retry-after`: wait at least one minute (GitHub Docs).
+      - Webhook payload keys for `pull_request_review_comment`, `pull_request_review_thread`, `projects_v2`,
+        `sub_issues` and `status`, and the `published` release action (GitHub's webhook reference).
+      - Short branch names in `ref(qualifiedName:)`, and submitting or replying to a review by review id only (the
+        vendored schema's descriptions).
+      - The Teams outgoing webhook HMAC (Microsoft's sample) and that it works in standard channels only.
+      Still live only: the merge head-mismatch message; inline comment placement; the PR file patch omission;
+      milestone due dates and clearing them with null; the webhook redelivery window; the App delivery endpoints
+      (D33); the `ProjectV2` public field (D48); the Actions app id 15368 (`npm run live-check -- --pull N` reports
+      it); the Teams activity fields (LV21).
 
 - [ ] **LV21.** Slack and Teams inbound commands, as listed in ADR 0013.
 - [ ] **LV22.** Run with `npm run live-check -- --write` (docs/live-checks.md). The new GraphQL writes on a sandbox: `updatePullRequest` with labels and a milestone (D46), and
       `updateProjectV2Field` with options and with an iteration configuration (D21, D47), including that options and
       iterations sent with their ids keep item values. Check whether GitHub accepts overlapping iterations, which the
       server refuses.
-- [ ] **LV23.** A published release reaches a sandbox Discord channel once (D45). Check that GitHub sends `published`
-      for both releases and pre-releases.
+- [ ] **LV23.** A published release reaches a sandbox Discord channel once (D45). GitHub documents `published` for
+      releases, pre-releases and published drafts alike; check that a pre-release is announced once.
 
 Tracker and owner-notice checks are listed in ADR 0012, under "Live verification", and in
 `docs/design/roadmap-completion.md`, section 11.2 (LV15 to LV20). None of them is claimed as passed.

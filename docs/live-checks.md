@@ -10,6 +10,7 @@ the same gateways the app uses, as the owner of the token you give it.
 | --- | --- | --- |
 | LV8 | Lists the owner's Projects V2 boards and reads one with its items and fields. | no |
 | LV2-repo | Reads the sandbox repository, its labels, and up to 500 milestones (the paged read). | no |
+| LV14-actions-app | Reads the check runs of the pull request you name and reports which app made them. Passes when GitHub Actions is app 15368, the `checkAppId` default in `REPO_GATES`. Skipped without `--pull`. | no |
 | LV22-options | Makes a single-select field, sets it on two drafts, renames and adds options with their ids sent, then removes one. Passes when the renamed option keeps its item and the removed one is cleared (D21). | yes |
 | LV22-iterations | Makes an iteration field, sets one on a draft, adds an iteration, and checks that ids and the item's value survive (D47). Then sends an overlapping iteration straight to GitHub and records whether GitHub accepts it. The server refuses overlaps either way. | yes |
 | LV22-pull-meta | Adds a label and sets a milestone on the pull request you name, then puts the originals back (D46). Skipped without `--pull`. | yes |

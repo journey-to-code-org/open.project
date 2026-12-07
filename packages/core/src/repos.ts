@@ -20,6 +20,7 @@ import {
   UPDATE_LABEL,
 } from "./repos-queries";
 import { pageAll, type PageInfoLike } from "./graphql";
+import { conclusionState } from "./pulls";
 import { GitHubRequestError, type RestFn, type RestResponse } from "./rest";
 import { NotFoundError, type Actor, type CheckItem, type CheckSummary, type GraphQLFn } from "./types";
 
@@ -225,17 +226,9 @@ function assertOk<T>(res: RestResponse<T>, what: string): T {
   return res.data;
 }
 
-/** GitHub check conclusions to the three gate states (types.ts CheckState; schema:2566-2595). */
+/** GitHub check conclusions to the three gate states: the same rule as pull requests (pulls.ts conclusionState). */
 function checkRunState(conclusion: string | null): CheckItem["state"] {
-  if (!conclusion) return "PENDING"; // no conclusion yet (status is QUEUED, IN_PROGRESS, etc.)
-  switch (conclusion) {
-    case "SUCCESS":
-    case "SKIPPED":
-      return "SUCCESS";
-    // NEUTRAL is mapped to FAILURE to stay default-deny for gates (DESIGN.md 4.1, VERIFY). Not tested live.
-    default:
-      return "FAILURE";
-  }
+  return conclusionState(conclusion);
 }
 
 function statusContextState(state: string): CheckItem["state"] {
@@ -490,7 +483,8 @@ export class RepoGateway {
 
   /**
    * Ref.compare (VERIFIED): `head` relative to `base`, so aheadBy counts commits on head that base lacks.
-   * Short branch names are passed to ref(qualifiedName:) unchanged; that they resolve is VERIFY (live).
+   * Short branch names are passed to ref(qualifiedName:) unchanged: the schema says fully qualified matches are checked
+   * first, "before falling back onto checks for short name matches".
    */
   async compare(owner: string, name: string, base: string, head: string): Promise<{ aheadBy: number; behindBy: number }> {
     const data = await this.gql<{

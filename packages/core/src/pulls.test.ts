@@ -113,10 +113,11 @@ describe("PullGateway.list", () => {
 });
 
 describe("check state mapping", () => {
-  it("maps check conclusions: SUCCESS and SKIPPED pass; NEUTRAL and the failing conclusions fail; none is pending", () => {
+  it("maps check conclusions: SUCCESS, SKIPPED and NEUTRAL pass, as for GitHub's required checks; the rest fail; none is pending", () => {
     expect(conclusionState("SUCCESS")).toBe("SUCCESS");
     expect(conclusionState("SKIPPED")).toBe("SUCCESS");
-    for (const c of ["NEUTRAL", "FAILURE", "TIMED_OUT", "CANCELLED", "STARTUP_FAILURE", "ACTION_REQUIRED", "STALE", "UNKNOWN_NEW"]) {
+    expect(conclusionState("NEUTRAL")).toBe("SUCCESS");
+    for (const c of ["FAILURE", "TIMED_OUT", "CANCELLED", "STARTUP_FAILURE", "ACTION_REQUIRED", "STALE", "UNKNOWN_NEW"]) {
       expect(conclusionState(c)).toBe("FAILURE");
     }
     expect(conclusionState(null)).toBe("PENDING");
@@ -201,7 +202,7 @@ describe("PullGateway.get", () => {
     expect(detail.checks.checks).toEqual([
       { name: "Types, boundaries, unit and integration tests", kind: "CHECK_RUN", state: "SUCCESS", url: "https://ci/1", appId: 15368 },
       { name: "End-to-end tests", kind: "CHECK_RUN", state: "SUCCESS", url: null, appId: 15368 },
-      { name: "Changelog gate", kind: "CHECK_RUN", state: "FAILURE", url: null, appId: 15368 },
+      { name: "Changelog gate", kind: "CHECK_RUN", state: "SUCCESS", url: null, appId: 15368 },
       { name: "Deploy", kind: "CHECK_RUN", state: "PENDING", url: null, appId: null },
       { name: "legacy/ci", kind: "STATUS", state: "FAILURE", url: "https://legacy", appId: null },
     ]);

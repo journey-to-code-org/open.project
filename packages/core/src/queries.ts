@@ -151,7 +151,7 @@ const FIELD_VALUE_NODES = /* GraphQL */ `
   }
 `;
 
-// assignees(first: 20): GitHub caps assignees per issue or pull request (VERIFY the cap). setAssignees reads the full list.
+// assignees(first: 20): GitHub allows at most 10 assignees per issue or pull request (GitHub Docs). setAssignees reads the full list.
 const ITEM = /* GraphQL */ `
   fragment Item on ProjectV2Item {
     id

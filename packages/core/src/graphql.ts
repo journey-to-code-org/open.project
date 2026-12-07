@@ -95,7 +95,8 @@ export function mapGraphQLError(err: GraphQLRequestError): Error {
   if (type === "NOT_FOUND") return new NotFoundError("GitHub resource");
   if (type === "FORBIDDEN") return new GitHubRequestError(403, "GitHub refused this request");
   if (type === "RATE_LIMITED" || /rate limit|secondary rate/i.test(err.message)) {
-    // The reset time is not in the error body; a minute is the conservative default (VERIFY).
+    // The reset time is not in the error body. GitHub's guidance without a retry-after header is to wait at least one
+    // minute (docs.github.com, "Troubleshooting the REST API", rate limit errors).
     return new GitHubRequestError(429, "GitHub rate limit reached", 60);
   }
   if (err.status === 502 || err.status === 504 || type === "TIMEOUT") {

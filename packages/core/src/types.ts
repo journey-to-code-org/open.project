@@ -119,7 +119,7 @@ export interface Page<T> {
 }
 
 /**
- * SUCCESS and SKIPPED map to SUCCESS; NEUTRAL (VERIFY), FAILURE, TIMED_OUT, CANCELLED,
+ * SUCCESS, SKIPPED and NEUTRAL map to SUCCESS, as for GitHub's required checks; FAILURE, TIMED_OUT, CANCELLED,
  * STARTUP_FAILURE, ACTION_REQUIRED and STALE map to FAILURE; no conclusion yet maps to PENDING.
  */
 export type CheckState = "SUCCESS" | "FAILURE" | "PENDING";

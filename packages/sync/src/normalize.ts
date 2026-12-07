@@ -51,7 +51,9 @@ export function normalizeWebhook(eventName: string, deliveryId: string, payload:
 /**
  * The event table from DESIGN.md 7.2: webhook name to subject and payload key. key is null when the
  * payload has no object under a matching key (status, push, sub_issues, installation_repositories).
- * Keys and fields marked VERIFY are shape guesses until a recorded redelivery confirms them.
+ * The keys below match GitHub's webhook reference (docs.github.com, "Webhook events and payloads", checked
+ * 2026-12-07): comment and thread for review comments and threads, projects_v2 for projects, parent_issue and sub_issue
+ * for sub_issues, and top-level sha, state and context for status. A recorded delivery (LV3) is still the final word.
  * The keys of this table are exactly the events the GitHub App must subscribe to; doc-events.test.ts
  * checks the list in docs/github-app-setup.md against them.
  */
@@ -60,17 +62,17 @@ export const SUBJECTS: Record<string, { subject: Subject; key: string | null }> 
   issues: { subject: "issue", key: "issue" },
   pull_request: { subject: "pull_request", key: "pull_request" },
   pull_request_review: { subject: "pull_request_review", key: "review" },
-  pull_request_review_comment: { subject: "pull_request_review_comment", key: "comment" }, // VERIFY
-  pull_request_review_thread: { subject: "pull_request_review_thread", key: "thread" }, // VERIFY
+  pull_request_review_comment: { subject: "pull_request_review_comment", key: "comment" },
+  pull_request_review_thread: { subject: "pull_request_review_thread", key: "thread" },
   discussion: { subject: "discussion", key: "discussion" },
   discussion_comment: { subject: "discussion_comment", key: "comment" },
-  projects_v2: { subject: "projects_v2", key: "projects_v2" }, // VERIFY
+  projects_v2: { subject: "projects_v2", key: "projects_v2" }, // public preview at GitHub
   label: { subject: "label", key: "label" },
   milestone: { subject: "milestone", key: "milestone" },
-  sub_issues: { subject: "sub_issue", key: null }, // VERIFY
+  sub_issues: { subject: "sub_issue", key: null }, // parent_issue and sub_issue are top-level
   check_run: { subject: "check_run", key: "check_run" },
   check_suite: { subject: "check_suite", key: "check_suite" },
-  status: { subject: "commit_status", key: null }, // VERIFY
+  status: { subject: "commit_status", key: null }, // sha, state and context are top-level
   push: { subject: "push", key: null },
   release: { subject: "release", key: "release" },
   installation: { subject: "installation", key: "installation" },
@@ -109,7 +111,7 @@ function asString(v: unknown): string | null {
 /** The node id of the object the event is about (DESIGN.md 7.2 payload fields). */
 function nodeIdFor(eventName: string, payload: Json, obj: Json | null): string | null {
   if (eventName === "sub_issues") {
-    // VERIFY: payload keys parent_issue and sub_issue (DESIGN.md 7.2). The parent is the list that changed.
+    // GitHub's payload has parent_issue and sub_issue at the top level (webhook reference). The parent is the list that changed.
     return asString(asObject(payload.parent_issue)?.node_id) ?? asString(asObject(payload.sub_issue)?.node_id);
   }
   if (eventName === "status" || eventName === "push" || eventName === "installation_repositories") return null;

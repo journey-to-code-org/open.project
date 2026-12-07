@@ -19,7 +19,7 @@ Verification labels: VERIFIED means checked against one of those sources on 2026
 
 - N1. No copy of GitHub project, issue, PR or discussion data, and no history. Analytics read current state only (D6). No burndown.
 - N2. No linking of HQ's internal tasks to GitHub. conventions.md:65 says an undecided bridge is asked, not guessed. HQ tasks stay in HQ (D1).
-- N3. No Slack or Teams inbound commands. They need a chat-to-GitHub identity link that does not exist (D18).
+- N3. ~~No Slack or Teams inbound commands.~~ Reversed in 2026-12: chat commands act as a person linked by a one-time code (D18, ADR 0013).
 - N4. No bearer or API-key auth. No caller needs it yet (D25).
 - N5. No multi-replica live feed (D11).
 - N6. No project deletion, no org-level issue fields, no Actions data, no Administration permission.
@@ -361,7 +361,7 @@ Files (may create or edit):
 - apps/server/src/routes/api/planning.ts, planning.test.ts
 
 Deliverables:
-- Iteration setup: create an ITERATION field with a start date (Date), a duration in days (1 to 90) and a count (1 to 52). The gateway generates count iterations (title, startDate, duration) and sends ProjectV2IterationFieldConfigurationInput {startDate, duration, iterations} (schema:26430-26439; R, critic 1 A1). Adding or removing iterations on an existing field is deferred (D47).
+- Iteration setup: create an ITERATION field with a start date (Date), a duration in days (1 to 90) and a count (1 to 52). The gateway generates count iterations (title, startDate, duration) and sends ProjectV2IterationFieldConfigurationInput {startDate, duration, iterations} (schema:26430-26439; R, critic 1 A1). Adding, editing and removing the iterations of an existing field was deferred (D47) and is now built (field-edit.ts, 2026-12).
 - Sprint view: one column per iteration plus unscheduled. Each column shows item count and, when an estimate field is chosen, the estimate total. Moving an item to an iteration calls setFieldValue with iterationId.
 - Analytics: a date window; throughput per week of closed issues and merged PRs; cycle time median and 85th percentile from the time the item joined the board to closed or merged; work in progress by status. The page states that the numbers come from current GitHub state and that no history is stored (D6). Throughput and cycle time count only items on this board (R, critic 3 item 72).
 
@@ -494,7 +494,7 @@ These signatures are the contract. Wave 0 creates them as exported types with st
 // types.ts (additions)
 export interface Actor { id: string; login: string }
 export interface Page<T> { items: T[]; nextCursor: string | null }
-export type CheckState = "SUCCESS" | "FAILURE" | "PENDING";   // R, critic 1 A13: SUCCESS and SKIPPED map to SUCCESS; NEUTRAL (VERIFY), FAILURE, TIMED_OUT, CANCELLED, STARTUP_FAILURE, ACTION_REQUIRED and STALE map to FAILURE; no conclusion yet maps to PENDING
+export type CheckState = "SUCCESS" | "FAILURE" | "PENDING";   // R, critic 1 A13: SUCCESS and SKIPPED map to SUCCESS; NEUTRAL passes since 2026-12 (D65); FAILURE, TIMED_OUT, CANCELLED, STARTUP_FAILURE, ACTION_REQUIRED and STALE map to FAILURE; no conclusion yet maps to PENDING
 export interface CheckItem { name: string; kind: "CHECK_RUN" | "STATUS"; state: CheckState; url: string | null; appId: number | null }   // appId from CheckRun.checkSuite.app.databaseId (schema:2617, 1122); null for STATUS (R, critic 2 item 13)
 export interface CheckSummary { headOid: string | null; checks: CheckItem[] }
 export type FieldValueInput = { text?: string; number?: number; date?: string; singleSelectOptionId?: string; multiSelectOptionIds?: string[]; iterationId?: string }; // exactly one key
@@ -1465,6 +1465,10 @@ Each decision gives the choice, the reason in one line, and the cost of reversal
 - D61. Delivery is at least once, and creation is idempotent by ticket. A reservation stops a quick or concurrent retry. Known gap: a lost creation response, or a crash after the GitHub write, can create a second item. Reason: at-least-once delivery (ADR 0005). Reversal: none; the gap is documented.
 - D62. Owner notices: the person who linked a Discord or chat channel is told when it is unmapped, or when its titles go off. Notices are dismissible, hold ids and kinds only, and are shown to that person only. Reason: the linker is the person who can act on the channel. Reversal: none needed.
 - D63. Markdown in issue, pull request and discussion bodies is a safe subset: no raw HTML, no images loaded, http, https and mailto links only, and character references decoded in text only. Reason: GitHub prose must not run script or load content (privacy rule 23). Reversal: a reviewed change to the sanitiser.
+- D64. Deployment is a Docker image on Railway, declared with Railway Infrastructure as Code (`.railway/railway.ts`), not the deprecated `railway.json`. One web service, one Postgres, migrations as the pre-deploy step, one replica (D11), and every secret `preserve()`d so none is in the repository. Reason: the owner chose Railway (2026-12-07); Railway no longer accepts config-as-code files for new services. Reversal: the image runs on any container host.
+- D65. A NEUTRAL check conclusion passes the gates, as SUCCESS and SKIPPED do. Reason: GitHub's documentation counts success, skipped and neutral as passing for required checks, and the gates mirror GitHub's merge rule rather than add to it. Reversal: a per-repository REPO_GATES option.
+- D66. Live verification of GitHub behaviour runs from `npm run live-check` against a sandbox, never against potomac-hq or a repository with REPO_GATES write denials, and every write is undone. Reason: this environment has no GraphQL access, and the owner runs the checks with a sandbox token. Reversal: none.
+- D67. VERIFY items that GitHub's or Microsoft's documentation, or the vendored schema's own descriptions, settle are marked settled in the code with the source named; the rest stay VERIFY and are listed under LV14 in docs/operations.md. Reason: honest labels (section 1). Reversal: a live run that disagrees with the documentation wins.
 
 ## 10. Sequencing and integration points
 
@@ -1523,7 +1527,7 @@ WP-WEB-PROJECTS, WP-WEB-REPO, WP-WEB-PULLS, WP-WEB-DISCUSSIONS, WP-WEB-PLANNING,
 | 1 Projects: drafts, status, promote, custom fields (built) | existing, extended by WP-WEB-PROJECTS and WP-CORE | built; multi-select and clearing are added |
 | 1 Projects: labels, milestones | WP-WEB-REPO, WP-CORE RepoGateway | built; live-verify on a throwaway repository |
 | 1 Projects: assignees for any member | WP-WEB-PROJECTS (AssigneePicker), WP-CORE setAssignees | built; live-verify |
-| 1 Projects: iterations setup, multi-select and other custom fields | WP-WEB-PLANNING, WP-WEB-PROJECTS (field administration) | built; option editing deferred (D21) |
+| 1 Projects: iterations setup, multi-select and other custom fields | WP-WEB-PLANNING, WP-WEB-PROJECTS (field administration) | built, with option and iteration editing (D21, D47 reversed); live-verify with `npm run live-check` |
 | 1 Projects: clearing values, archive and delete items | WP-WEB-PROJECTS, WP-CORE | built; live-verify on a throwaway board |
 | 1 Projects: project rename and close, draft title and body | WP-WEB-PROJECTS, WP-CORE updateProject and updateDraft | built |
 | 1 Projects: card reordering, add an existing issue or PR, grouping and filtering | WP-WEB-PROJECTS, WP-CORE moveItem and addItem | built |
@@ -1532,7 +1536,7 @@ WP-WEB-PROJECTS, WP-WEB-REPO, WP-WEB-PULLS, WP-WEB-DISCUSSIONS, WP-WEB-PLANNING,
 | 2 Discussions: browse, participate, polls, convert with linked history | WP-WEB-DISCUSSIONS, WP-CORE discussions, store table 005 | built; live-verify on a test repository (D23) |
 | 3 Pull requests: dashboard, review workspace, inline comments, approve or request changes, checks, merge | WP-WEB-PULLS, WP-CORE PullGateway and gates.ts | built; merge live-verify only on a throwaway repository |
 | 4 Discord: context menus, poll buttons, PR quick actions, standups and reports | WP-DISCORD | built; live-verify in a test guild |
-| 5 More: epics, sprint planning, analytics, Slack or Teams adapter, automation workflows | WP-WEB-REPO, WP-WEB-PLANNING, WP-CHAT (D18), WP-AUTOMATION | built; the chat adapter is outbound only |
+| 5 More: epics, sprint planning, analytics, Slack or Teams adapter, automation workflows | WP-WEB-REPO, WP-WEB-PLANNING, WP-CHAT (D18), WP-AUTOMATION | built; the chat adapter sends notices and takes commands (ADR 0013); live-verify (LV21) |
 | Engineering: job queue for sinks | WP-PLATFORM outbox and worker | built |
 | Engineering: reconciliation for missed webhooks | WP-PLATFORM reconcile task (section 2.4) | built; redelivers GitHub-failed deliveries; events GitHub never recorded as failed are not recovered (D33, D7) |
 | Engineering: delivery-ledger pruning | WP-PLATFORM prune (section 6.3) | built |
@@ -1540,8 +1544,10 @@ WP-WEB-PROJECTS, WP-WEB-REPO, WP-WEB-PULLS, WP-WEB-DISCUSSIONS, WP-WEB-PLANNING,
 | potomac-hq: PR queue for staging, CI status, merge gates, release view, release PR, changelog PR, deploy status, approve and request changes | WP-WEB-PULLS, WP-CORE (PullGateway, gates.ts, releases.ts, changelog.ts, repos deployments and branchChecks) | built; reads live-verify on potomac-hq; writes only after owner approval |
 | potomac-hq: Discussions, milestones and labels decisions | D23, D24 | decided, not built as a choice |
 | potomac-hq: HQ tasks link | D1 | not built; needs an owner decision |
-| 1 Projects: PR labels and milestones; iteration configuration updates | D46, D47 | deferred with reasons (R, critic 3 items 55 and 56) |
-| Engineering: release notices to Discord | D45 | deferred (R, critic 3 item 53) |
+| 1 Projects: PR labels and milestones; iteration configuration updates | D46, D47 | built in 2026-12; live-verify (LV22) |
+| Engineering: release notices to Discord | D45 | built in 2026-12; live-verify (LV23) |
+| Engineering: deployment | D64 | Dockerfile and Railway Infrastructure as Code (`.railway/railway.ts`); the image is built and booted in CI |
+| Engineering: live verification tooling | D66 | `npm run live-check` for the GraphQL items on a sandbox (docs/live-checks.md) |
 | Engineering: release preparation | D35 | not owned; stays a local step (R, critic 3 item 33) |
 | Accessibility and DOM tests | D44 | DOM tests and an axe check built (D44 reversed in part); the manual pass (LV11) remains |
 | Trackers: Jira and Linear links, sign-in, creation and status sync (ADR 0012) | packages/tracker (jira, linear, oauth, create, update, sink, inbound); apps/server routes (tracker-webhooks, auth, api/tracker); migration 009 | built; live-verify later (LV15 to LV19) |
@@ -1578,10 +1584,10 @@ A package is done when: every test named in its section 3 entry exists and passe
 ### 11.4 Decisions needed from the owner before Wave 1
 
 1. D4 and D5: whether Contents read and write and Deployments read are granted to the App (section 7.1).
-2. D1: confirm that HQ tasks stay out of GitHub.
+2. D1: confirm that HQ tasks stay out of GitHub. Still open (asked 2026-12-07; the owner chose to decide later).
 3. D23: confirm that Discussions stay disabled on potomac-hq.
-4. D18: confirm that chat is outbound only in this round.
-5. D21: confirm that field option editing is deferred.
+4. D18: answered. Chat commands were built in 2026-12 (ADR 0013).
+5. D21: answered. Option editing was built in 2026-12; organisation issue fields stay out.
 6. The App permission and event changes in section 7 are approved for the installation on the organisation.
 7. Decisions D31 to D49 (section 9). The owner may reverse any of them. D31 (channel audience), D34 (workflows are not sinks; ADR 0011), D38 (Discord merges into main refused) and D41 (token expiry) matter most.
 8. Branch protection on main and staging, before any merge feature ships: the five required checks by name, one approval, enforce admins, and no direct pushes. The app is not the enforcement point (R, critic 2 item 21; critic 3 item 5a).

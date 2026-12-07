@@ -10,7 +10,7 @@ const ISSUE_SUMMARY = /* GraphQL */ `
     url
     closedAt
     updatedAt
-    # 100 is GitHub's per-issue label limit (VERIFY), so the list is the whole set. PATCH labelIds replaces
+    # GitHub allows at most 100 labels on an issue or pull request (GitHub Docs), so the list is the whole set. PATCH labelIds replaces
     # the set, so a partial list here would drop the labels the client never saw.
     labels(first: 100) {
       nodes {
@@ -204,7 +204,7 @@ export const REPLACE_ACTORS = /* GraphQL */ `
   }
 `;
 
-/** Current assignees, read before a replacement so an expected list can be checked. first: 50 is well above the per-issue assignee limit (VERIFY the limit); setAssignees refuses a list it cannot read whole. */
+/** Current assignees, read before a replacement so an expected list can be checked. first: 50 is well above GitHub's limit of 10 assignees per issue or pull request (GitHub Docs); setAssignees refuses a list it cannot read whole. */
 export const ISSUE_ASSIGNEES = /* GraphQL */ `
   query IssueAssignees($id: ID!) {
     node(id: $id) {

@@ -30,6 +30,8 @@ export interface Config {
     clientId: string;
     clientSecret: string;
     webhookSecret: string;
+    /** GITHUB_APP_SLUG, optional: the App's name in its github.com URL, for the setup checklist's install link. */
+    appSlug: string | null;
   };
   discord: { token: string; applicationId: string } | null;
   /**
@@ -201,6 +203,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       clientId: required(env, "GITHUB_APP_CLIENT_ID"),
       clientSecret: required(env, "GITHUB_APP_CLIENT_SECRET"),
       webhookSecret: required(env, "GITHUB_WEBHOOK_SECRET"),
+      appSlug: appSlug(env.GITHUB_APP_SLUG),
     },
     slackSigningSecret: env.SLACK_SIGNING_SECRET?.trim() || null,
     push: pushConfig(env),
@@ -242,4 +245,12 @@ export function pushConfig(env: NodeJS.ProcessEnv): Config["push"] {
   if (!/^[A-Za-z0-9_-]{43}$/.test(privateKey)) throw new Error("VAPID_PRIVATE_KEY is not a URL-safe base64 P-256 private key");
   if (!/^(mailto:[^\s@]+@[^\s@]+|https:\/\/\S+)$/.test(subject)) throw new Error("VAPID_SUBJECT must be a mailto: address or an https: URL");
   return { publicKey, privateKey, subject };
+}
+
+/** GITHUB_APP_SLUG: lower-case letters, digits and dashes, as in https://github.com/apps/<slug>. Absent is fine. */
+export function appSlug(value: string | undefined): string | null {
+  const slug = value?.trim() ?? "";
+  if (!slug) return null;
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?$/.test(slug)) throw new Error("GITHUB_APP_SLUG must be the App's name as in https://github.com/apps/<slug>");
+  return slug;
 }

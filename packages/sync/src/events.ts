@@ -87,6 +87,11 @@ export interface JobEvent {
   contentNodeId: string | null;
   repositoryNodeId: string | null;
   headSha: string | null;
+  /**
+   * Who a personal notification would go to (ADR 0015): GitHub user ids, and why. Set by the processor for routing
+   * only and removed before the outbox write; the sink learns the person from its name ("push:<id>").
+   */
+  notify?: { category: "review_requested" | "assigned" | "mentioned"; userIds: number[] };
 }
 
 export type JobInvalidation = Pick<JobEvent, "kind" | "nodeId" | "projectNodeId" | "repositoryNodeId">;

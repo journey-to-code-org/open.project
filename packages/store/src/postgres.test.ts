@@ -195,6 +195,15 @@ describe.skipIf(!url)("PostgresStore (TEST_DATABASE_URL)", () => {
     expect((await h.store.getUser(7))?.tokens.accessToken).toBe("ghu_PLAINTOKEN");
   });
 
+  it("push endpoints and keys are sealed in the database, and only the endpoint's hash is in the clear", async () => {
+    const h = await store();
+    await h.store.upsertUser({ githubId: 7, login: "octo", tokens: { accessToken: "t", accessTokenExpiresAt: null, refreshToken: null, refreshTokenExpiresAt: null } });
+    await h.store.addPushDevice({ githubId: 7, endpoint: "https://fcm.googleapis.com/fcm/send/SECRET-ENDPOINT", keys: { p256dh: "SECRETKEY", auth: "SECRETAUTH" }, label: "Chrome" });
+    const row = JSON.stringify((await h.query("SELECT * FROM push_devices")).rows);
+    expect(row).not.toContain("SECRET");
+    expect((await h.store.pushTargets(7))[0]?.endpoint).toContain("SECRET-ENDPOINT");
+  });
+
   it("unlinking removes the linker's Discord project mappings and keeps other people's", async () => {
     const h = await store();
     await h.store.upsertUser({ githubId: 7, login: "octo", tokens: { accessToken: "t", accessTokenExpiresAt: null, refreshToken: null, refreshTokenExpiresAt: null } });

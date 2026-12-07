@@ -24,6 +24,7 @@ import { loadConfig } from "./config";
 import { GitHub } from "./github";
 import { installationLifecycle } from "./installations";
 import { LiveFeed } from "./live-feed";
+import { createPush, webPushSender } from "./push";
 import { startOptional } from "./optional";
 import { createSinkResolver } from "./sink-resolver";
 import { outboxTask, pruneTask, reconcileTask, startWorker } from "./worker";
@@ -125,6 +126,18 @@ const tracker = createTracker({
   log: console,
 });
 
+// ---- Personal push notifications (ADR 0015). Only with VAPID keys; without them no push:<id> job is written. ----
+const push = config.push
+  ? createPush({
+      store,
+      forUser,
+      send: await webPushSender(config.push),
+      publicKey: config.push.publicKey,
+      publicUrl: config.publicUrl,
+      log: console,
+    })
+  : null;
+
 // ---- Webhooks into the outbox (DESIGN.md 2.1). The resolver writes one job per channel and a workflow job when a
 // rule matches; installation events update the installations table (DESIGN.md 3.2). ----
 const resolver = createSinkResolver({
@@ -133,11 +146,13 @@ const resolver = createSinkResolver({
   chat: true,
   selectWorkflow: (event) => selectWorkflow(store, event),
   tracker: { sinkNames: (event) => tracker.sinkNames(event) },
+  ...(push ? { push } : {}),
   log: console,
 });
 const outbox: Outbox = { enqueue: (input) => store.enqueueEvent(input) };
 const lifecycle = installationLifecycle(store);
-const processor = new JobEventProcessor(outbox, console, { resolver, lifecycle });
+// Mentions name people by login; only open.project's own users' ids go on, and only into push sink names.
+const processor = new JobEventProcessor(outbox, console, { resolver, lifecycle, recipients: { idsForLogins: (logins) => store.githubIdsForLogins(logins) } });
 
 // ---- Sinks (ADR 0004: sinks read and show; they never write to GitHub). ----
 const outboxStore: OutboxStore = {
@@ -152,6 +167,7 @@ const resolveSink = (name: string): JobEventSink | null => {
   if (name.startsWith("discord:")) return discord?.sinkFor(name) ?? null;
   if (name.startsWith("chat:")) return chat.sinkFor(name);
   if (name.startsWith("tracker:")) return tracker.sinkFor(name);
+  if (name.startsWith("push:")) return push?.sinkFor(name) ?? null;
   return null;
 };
 const outboxWorker = new OutboxWorker({
@@ -198,6 +214,7 @@ const app = await buildApp({
   tracker,
   oauth: config.tracker.oauth,
   slackSigningSecret: config.slackSigningSecret,
+  push,
 });
 await app.listen({ port: config.port, host: "0.0.0.0" });
 

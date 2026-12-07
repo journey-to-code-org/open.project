@@ -73,3 +73,51 @@ self.addEventListener("fetch", (event) => {
     }),
   );
 });
+
+// ---- Personal push notifications (ADR 0015). The server sends { title, body, url, tag }; the item's title is in
+// the body only for a public repository. A click opens that page of open.project in an open window, or a new one.
+
+/** The message, or null for anything that isn't one of ours. Links stay on this site. */
+function readPush(data) {
+  let m;
+  try {
+    m = data ? data.json() : null;
+  } catch {
+    return null;
+  }
+  if (!m || typeof m.title !== "string" || typeof m.body !== "string") return null;
+  let url = new URL("/", self.location.origin).href;
+  try {
+    const target = new URL(m.url, self.location.origin);
+    if (target.origin === self.location.origin) url = target.href;
+  } catch {
+    // keep the home page
+  }
+  return { title: m.title.slice(0, 120), body: m.body.slice(0, 300), tag: typeof m.tag === "string" ? m.tag.slice(0, 120) : undefined, url };
+}
+
+self.addEventListener("push", (event) => {
+  const m = readPush(event.data);
+  if (!m) return;
+  event.waitUntil(
+    self.registration.showNotification(m.title, {
+      body: m.body,
+      tag: m.tag,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: m.url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = event.notification.data && typeof event.notification.data.url === "string" ? event.notification.data.url : "/";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      const open = windows.find((w) => new URL(w.url).origin === self.location.origin);
+      if (open) return open.navigate(url).then((w) => (w || open).focus());
+      return self.clients.openWindow(url);
+    }),
+  );
+});

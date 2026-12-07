@@ -30,11 +30,19 @@ function load(network: (url: string) => Promise<Res>) {
     keys: async () => [...store.keys()],
     delete: async (name: string) => store.delete(name),
   };
+  const shown: { title: string; options: Record<string, unknown> }[] = [];
+  const opened: string[] = [];
+  const windows: { url: string; navigated?: string; focused?: boolean; navigate: (u: string) => Promise<unknown>; focus: () => Promise<unknown> }[] = [];
   const self = {
     location: { origin: ORIGIN },
     addEventListener: (type: string, fn: (event: unknown) => void) => (listeners[type] = fn),
     skipWaiting: async () => undefined,
-    clients: { claim: async () => undefined },
+    registration: { showNotification: async (title: string, options: Record<string, unknown>) => void shown.push({ title, options }) },
+    clients: {
+      claim: async () => undefined,
+      matchAll: async () => windows,
+      openWindow: async (url: string) => void opened.push(url),
+    },
   };
   const fetch = (req: { url: string }) => {
     fetched.push(req.url);
@@ -61,7 +69,30 @@ function load(network: (url: string) => Promise<Res>) {
     listeners[type]!({ waitUntil: (p: Promise<unknown>) => waits.push(p) });
     await Promise.all(waits);
   }
-  return { request, lifecycle, store, fetched };
+  /** A push with this JSON (or raw text) as its data; resolves once the worker is done with it. */
+  async function push(data: unknown) {
+    const waits: Promise<unknown>[] = [];
+    const payload = data === undefined ? null : { json: () => (typeof data === "string" ? JSON.parse(data) : data) };
+    listeners.push!({ data: payload, waitUntil: (p: Promise<unknown>) => waits.push(p) });
+    await Promise.all(waits);
+  }
+  async function click(url: unknown) {
+    const waits: Promise<unknown>[] = [];
+    let closed = false;
+    listeners.notificationclick!({ notification: { data: { url }, close: () => (closed = true) }, waitUntil: (p: Promise<unknown>) => waits.push(p) });
+    await Promise.all(waits);
+    return closed;
+  }
+  function openWindow(url: string) {
+    const w = {
+      url,
+      navigate: async (u: string) => ((w as { navigated?: string }).navigated = u, w),
+      focus: async () => ((w as { focused?: boolean }).focused = true),
+    };
+    windows.push(w);
+    return w as typeof w & { navigated?: string; focused?: boolean };
+  }
+  return { request, lifecycle, store, fetched, push, click, shown, opened, openWindow };
 }
 
 describe("service worker (public/sw.js)", () => {
@@ -122,5 +153,33 @@ describe("service worker (public/sw.js)", () => {
     sw.store.set("someone-elses-cache", new Map());
     await sw.lifecycle("activate");
     expect([...sw.store.keys()].sort()).toEqual(["op-shell-v1", "someone-elses-cache"]);
+  });
+
+  it("shows a pushed notification with the app's icon, linking to a page of this site", async () => {
+    await sw.push({ title: "Review requested", body: "acme/app#12 (pull request)", url: "/#/pulls/acme/app/12", tag: "review_requested:acme/app#12" });
+    expect(sw.shown).toEqual([
+      {
+        title: "Review requested",
+        options: { body: "acme/app#12 (pull request)", tag: "review_requested:acme/app#12", icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", data: { url: `${ORIGIN}/#/pulls/acme/app/12` } },
+      },
+    ]);
+  });
+
+  it("never links a notification off this site, and ignores a push that isn't one of ours", async () => {
+    await sw.push({ title: "x", body: "y", url: "https://evil.example/phish" });
+    expect((sw.shown[0]!.options.data as { url: string }).url).toBe(`${ORIGIN}/`);
+    await sw.push("not json{");
+    await sw.push({ nope: true });
+    await sw.push(undefined);
+    expect(sw.shown).toHaveLength(1);
+  });
+
+  it("opens the notification's page in an open window, or a new one", async () => {
+    expect(await sw.click(`${ORIGIN}/#/discussions/acme/app/3`)).toBe(true);
+    expect(sw.opened).toEqual([`${ORIGIN}/#/discussions/acme/app/3`]);
+    const w = sw.openWindow(`${ORIGIN}/#/`);
+    await sw.click(`${ORIGIN}/#/pulls/acme/app/12`);
+    expect(w.navigated).toBe(`${ORIGIN}/#/pulls/acme/app/12`);
+    expect(w.focused).toBe(true);
   });
 });

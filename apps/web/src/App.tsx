@@ -17,6 +17,7 @@ const RepoPage = lazy(() => import("./pages/repo/RepoPage").then((m) => ({ defau
 const IssuePage = lazy(() => import("./pages/repo/IssuePage").then((m) => ({ default: m.IssuePage })));
 const PullPage = lazy(() => import("./pages/pulls/PullPage").then((m) => ({ default: m.PullPage })));
 const DiscussionPage = lazy(() => import("./pages/discussions/DiscussionPage").then((m) => ({ default: m.DiscussionPage })));
+const SettingsPage = lazy(() => import("./pages/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 const CalendarPage = lazy(() => import("./pages/calendar/CalendarPage").then((m) => ({ default: m.CalendarPage })));
 
 type Me = { githubId: number; login: string | null };
@@ -233,6 +234,8 @@ function titleFor(route: Route): string {
       return `${route.owner}/${route.repo} discussion #${route.number} · open.project`;
     case "calendar":
       return "Calendar feed · open.project";
+    case "settings":
+      return "Your settings · open.project";
     default:
       return "open.project";
   }
@@ -299,6 +302,8 @@ function Page({ route }: { route: Route }) {
       );
     case "calendar":
       return <CalendarPage />;
+    case "settings":
+      return <SettingsPage />;
     case "legacy-project":
       return <LegacyProject projectId={route.projectId} />;
     case "not-found":

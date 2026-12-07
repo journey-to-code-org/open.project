@@ -200,3 +200,60 @@ describe("JobEventProcessor tracker sink names (ADR 0012)", () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe("JobEventProcessor, personal notifications (ADR 0015)", () => {
+  const pushResolver: SinkResolver = {
+    async resolve(event, base) {
+      const out: string[] = base.filter((n) => n === "live-feed");
+      if (base.includes("push")) for (const id of event.notify?.userIds ?? []) out.push(`push:${id}`);
+      return out;
+    },
+  };
+  const reviewRequested = {
+    action: "review_requested",
+    pull_request: { node_id: "PR_1", title: "SECRET TITLE" },
+    requested_reviewer: { id: 42, login: "ada", type: "User" },
+    repository: { node_id: "R_1", owner: { login: "o" } },
+    sender: { id: 7, login: "someone", type: "User" },
+  };
+
+  it("routes a review request to a push job for the reviewer, and stores neither the login nor who was notified", async () => {
+    const enqueued: unknown[] = [];
+    const outbox: Outbox = { enqueue: async (input) => (enqueued.push(input.event), true) };
+    const p = new JobEventProcessor(outbox, silentLog, { resolver: pushResolver });
+    expect(await p.process("pull_request", "d1", reviewRequested)).toBe("queued");
+    const stored = JSON.stringify(enqueued);
+    expect(stored).not.toContain("ada");
+    expect(stored).not.toContain("notify");
+    expect(stored).not.toContain("SECRET");
+  });
+
+  it("writes push:<id> sinks, and never notifies people about their own action", async () => {
+    const { outbox, calls } = fakeOutbox();
+    const p = new JobEventProcessor(outbox, silentLog, { resolver: pushResolver });
+    await p.process("pull_request", "d1", reviewRequested);
+    await p.process("pull_request", "d2", { ...reviewRequested, requested_reviewer: { id: 7, type: "User" } });
+    expect(calls.map((c) => c.sinks)).toEqual([["live-feed", "push:42"], ["live-feed"]]);
+  });
+
+  it("turns mentioned logins into known users' ids through the lookup", async () => {
+    const { outbox, calls } = fakeOutbox();
+    const idsForLogins = vi.fn(async (logins: string[]) => (logins.includes("ada") ? [42] : []));
+    const p = new JobEventProcessor(outbox, silentLog, { resolver: pushResolver, recipients: { idsForLogins } });
+    await p.process("discussion_comment", "d1", {
+      action: "created",
+      comment: { node_id: "DC_1", body: "What do you think, @Ada and @stranger?" },
+      discussion: { node_id: "D_1" },
+      repository: { node_id: "R_1", owner: { login: "o" } },
+      sender: { id: 7, type: "User" },
+    });
+    expect(idsForLogins).toHaveBeenCalledWith(["ada", "stranger"]);
+    expect(calls[0]?.sinks).toEqual(["live-feed", "push:42"]);
+  });
+
+  it("refuses a malformed push sink name from a resolver", async () => {
+    const { outbox } = fakeOutbox();
+    const bad: SinkResolver = { resolve: async () => ["push:ada"] };
+    await expect(new JobEventProcessor(outbox, silentLog, { resolver: bad }).process("issues", "d1", issuePayload)).rejects.toThrow(/invalid sink name/);
+  });
+});

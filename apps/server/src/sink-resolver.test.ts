@@ -144,3 +144,18 @@ describe("createSinkResolver tracker sinks (ADR 0012)", () => {
     expect(log.warn).not.toHaveBeenCalled();
   });
 });
+
+describe("createSinkResolver push sinks (ADR 0015)", () => {
+  const review = event({ subject: "pull_request", kind: "pull_request.review_requested", action: "review_requested", projectNodeId: null, repositoryNodeId: "R_1", nodeId: "PR_1" });
+
+  it("adds the push runtime's push:<id> sinks when the base selects push, and fails closed on a lookup error", async () => {
+    const store = await seeded();
+    const sinkNames = vi.fn(async () => ["push:42"]);
+    const r = createSinkResolver({ store, discord: false, chat: false, push: { sinkNames } });
+    expect(await r.resolve(review, ["live-feed", "push"])).toEqual(["live-feed", "push:42"]);
+    expect(await r.resolve(review, ["live-feed"])).toEqual(["live-feed"]);
+    expect(await createSinkResolver({ store, discord: false, chat: false }).resolve(review, ["live-feed", "push"])).toEqual(["live-feed"]);
+    sinkNames.mockRejectedValueOnce(new Error("db down"));
+    await expect(r.resolve(review, ["live-feed", "push"])).rejects.toThrow("db down");
+  });
+});

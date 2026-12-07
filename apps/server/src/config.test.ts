@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadConfig } from "./config";
+import { loadConfig, pushConfig } from "./config";
 
 const base = {
   SESSION_SECRET: "s".repeat(32),
@@ -293,5 +293,20 @@ describe("loadConfig tracker variable groups (all-or-nothing)", () => {
       jira: { clientId: "atl-client", clientSecret: "atl-secret" },
       linear: { clientId: "lin-client", clientSecret: "lin-secret" },
     });
+  });
+});
+
+describe("pushConfig (ADR 0015)", () => {
+  const keys = { VAPID_PUBLIC_KEY: "B".repeat(87), VAPID_PRIVATE_KEY: "k".repeat(43), VAPID_SUBJECT: "mailto:ops@example.com" };
+  it("is off with none of the three, and on with all three", () => {
+    expect(pushConfig({})).toBeNull();
+    expect(pushConfig(keys)).toEqual({ publicKey: keys.VAPID_PUBLIC_KEY, privateKey: keys.VAPID_PRIVATE_KEY, subject: "mailto:ops@example.com" });
+    expect(pushConfig({ ...keys, VAPID_SUBJECT: "https://op.example" })?.subject).toBe("https://op.example");
+  });
+  it("refuses some but not all, malformed keys, and a subject that is not mailto: or https:", () => {
+    expect(() => pushConfig({ VAPID_PUBLIC_KEY: keys.VAPID_PUBLIC_KEY })).toThrow(/together/);
+    expect(() => pushConfig({ ...keys, VAPID_PUBLIC_KEY: "short" })).toThrow(/VAPID_PUBLIC_KEY/);
+    expect(() => pushConfig({ ...keys, VAPID_PRIVATE_KEY: "k".repeat(44) })).toThrow(/VAPID_PRIVATE_KEY/);
+    expect(() => pushConfig({ ...keys, VAPID_SUBJECT: "http://op.example" })).toThrow(/VAPID_SUBJECT/);
   });
 });

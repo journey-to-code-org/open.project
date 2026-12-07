@@ -18,6 +18,10 @@ import type {
   Store,
   TeamsEndpoint,
   ColumnLimit,
+  PushCategory,
+  PushDevice,
+  PushPreferences,
+  PushTarget,
   TrackerAccount,
   TrackerCategory,
   TrackerLink,
@@ -25,7 +29,7 @@ import type {
   TrackerProvider,
   UserRecord,
 } from "./types";
-import { CalendarFeedLimitError } from "./types";
+import { CalendarFeedLimitError, MAX_PUSH_DEVICES } from "./types";
 
 const DAY_MS = 86_400_000;
 /** How long a pending tracker creation waits for its creator to link an account (ADR 0012). */
@@ -106,8 +110,69 @@ export class MemoryStore implements Store {
   private calendarFeeds = new Map<string, { info: CalendarFeedInfo; tokenHash: string; revokedAt: string | null }>();
 
   private columnLimitRows = new Map<string, ColumnLimit>();
+  private pushDeviceRows = new Map<string, PushTarget & { endpointHash: string }>();
+  private pushPrefs = new Map<number, PushPreferences>();
 
   constructor(private readonly now: () => number = Date.now) {}
+
+  async addPushDevice(input: { githubId: number; endpoint: string; keys: { p256dh: string; auth: string }; label: string }): Promise<PushDevice> {
+    this.requireKnownUser(input.githubId);
+    const endpointHash = hashSecret(input.endpoint);
+    const existing = [...this.pushDeviceRows.values()].find((d) => d.endpointHash === endpointHash);
+    if (existing) this.pushDeviceRows.delete(existing.id);
+    const mine = [...this.pushDeviceRows.values()].filter((d) => d.githubId === input.githubId).sort((a, b) => a.createdAt - b.createdAt);
+    for (const old of mine.slice(0, Math.max(0, mine.length - (MAX_PUSH_DEVICES - 1)))) this.pushDeviceRows.delete(old.id);
+    const row = {
+      id: existing?.id ?? randomId(18),
+      githubId: input.githubId,
+      label: input.label,
+      createdAt: existing?.createdAt ?? this.now(),
+      lastSentAt: existing?.lastSentAt ?? null,
+      endpoint: input.endpoint,
+      keys: { ...input.keys },
+      endpointHash,
+    };
+    this.pushDeviceRows.set(row.id, row);
+    return pushDeviceView(row);
+  }
+  async pushDevices(githubId: number): Promise<PushDevice[]> {
+    return this.pushRows(githubId).map(pushDeviceView);
+  }
+  async pushTargets(githubId: number): Promise<PushTarget[]> {
+    return this.pushRows(githubId).map((d) => ({ ...pushDeviceView(d), endpoint: d.endpoint, keys: { ...d.keys } }));
+  }
+  async removePushDevice(githubId: number | null, id: string): Promise<boolean> {
+    const d = this.pushDeviceRows.get(id);
+    if (!d || (githubId !== null && d.githubId !== githubId)) return false;
+    return this.pushDeviceRows.delete(id);
+  }
+  async markPushSent(id: string, at: number): Promise<void> {
+    const d = this.pushDeviceRows.get(id);
+    if (d) d.lastSentAt = at;
+  }
+  async pushPreferences(githubId: number): Promise<PushPreferences> {
+    return { ...(this.pushPrefs.get(githubId) ?? { reviewRequested: true, assigned: true, mentioned: true }) };
+  }
+  async setPushPreferences(githubId: number, preferences: PushPreferences): Promise<void> {
+    this.requireKnownUser(githubId);
+    this.pushPrefs.set(githubId, { reviewRequested: preferences.reviewRequested, assigned: preferences.assigned, mentioned: preferences.mentioned });
+  }
+  async pushRecipients(githubIds: number[], category: PushCategory): Promise<number[]> {
+    const out: number[] = [];
+    for (const id of new Set(githubIds)) {
+      if (!this.pushRows(id).length) continue;
+      const p = await this.pushPreferences(id);
+      if (category === "review_requested" ? p.reviewRequested : category === "assigned" ? p.assigned : p.mentioned) out.push(id);
+    }
+    return out.sort((a, b) => a - b);
+  }
+  async githubIdsForLogins(logins: string[]): Promise<number[]> {
+    const wanted = new Set(logins.map((l) => l.toLowerCase()));
+    return [...this.users.values()].filter((u) => wanted.has(u.login.toLowerCase())).map((u) => u.githubId).sort((a, b) => a - b);
+  }
+  private pushRows(githubId: number) {
+    return [...this.pushDeviceRows.values()].filter((d) => d.githubId === githubId).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+  }
 
   async columnLimits(projectNodeId: string): Promise<ColumnLimit[]> {
     return [...this.columnLimitRows.values()]
@@ -840,4 +905,8 @@ function copyFeed(info: CalendarFeedInfo): CalendarFeedInfo {
 
 function stripRepo(r: ChannelRepo & { createdAt: number }): ChannelRepo {
   return { channelId: r.channelId, repositoryFullName: r.repositoryFullName, repositoryNodeId: r.repositoryNodeId, defaultCategoryId: r.defaultCategoryId, linkedBy: r.linkedBy };
+}
+
+function pushDeviceView(d: PushDevice): PushDevice {
+  return { id: d.id, githubId: d.githubId, label: d.label, createdAt: d.createdAt, lastSentAt: d.lastSentAt };
 }

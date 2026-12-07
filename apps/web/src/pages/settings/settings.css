@@ -1,0 +1,10 @@
+/* Your settings: panels as in a project's Settings (pj-panel from project.css). */
+.settings-page { display: grid; gap: 16px; max-width: 760px; }
+.settings-page h1 { margin-bottom: 0; }
+.settings-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.settings-row h3 { margin: 0; }
+.settings-row p { margin: 2px 0 0; }
+.settings-kind { align-items: baseline; }
+.settings-devices { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.settings-devices li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.settings-devices .pill { margin-left: 8px; }

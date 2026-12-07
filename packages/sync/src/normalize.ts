@@ -179,6 +179,8 @@ const TRACKER_SUBJECTS: ReadonlySet<Subject> = new Set<Subject>(["project_item",
  */
 export function sinksFor(e: JobEvent): string[] {
   const out = ["live-feed"];
+  // "push" becomes one job per person with a device registered for this kind of notification (ADR 0015).
+  if (e.notify && e.notify.userIds.length > 0) out.push("push");
   if (DISCORD_SUBJECTS.has(e.subject)) out.push("discord");
   if (e.subject === "project_item") out.push("chat");
   if (TRACKER_SUBJECTS.has(e.subject)) out.push("tracker");

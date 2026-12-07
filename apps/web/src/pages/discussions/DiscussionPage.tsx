@@ -1,11 +1,14 @@
 import type { CommentInfo, RepoInfo } from "@open-project/core";
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import * as api from "../../api";
 import type { CloseReason, DiscussionView } from "../../api/discussions";
 import { Dialog } from "../../components/Dialog";
 import { LiveRegion } from "../../components/LiveRegion";
 import { VisibilityWarning, canConfirmVisibility, visibilityConfirmFor } from "../../components/VisibilityWarning";
 import { useLiveInvalidation } from "../../live";
+import { useSignedInLogin } from "../../signed-in";
+import ChatMessage from "../../zubra/chat-message.zb";
+import MessageComposer from "../../zubra/message-composer.zb";
 import { Markdown } from "../../markdown/Markdown";
 import { formatRoute, type Route } from "../../router";
 import { ConvertDialog } from "./ConvertDialog";
@@ -16,6 +19,27 @@ import "./discussions.css";
 
 /** Top-level comment with its replies (core sends the first 20 of each; DiscussionComment.replies). */
 type ThreadComment = DiscussionView["comments"][number] & { replies?: CommentInfo[] };
+
+/** Who a reply answers: the thread's top-level comment id (where GitHub puts it) and the comment shown above the box. */
+type ReplyTarget = { threadId: string; author: string; excerpt: string };
+
+/** One comment as a Zubra chat-message: author, date, the Markdown body, and the page's actions under it. */
+function Comment({ comment, me, children }: { comment: CommentInfo; me: string | null; children: ReactNode }) {
+  return (
+    <ChatMessage className="comment" me={me ?? ""} toolbar={false} message={{ id: comment.id, author: comment.author ?? "ghost", text: "", time: Date.parse(comment.createdAt), reactions: {}, replyTo: null }}>
+      <Markdown text={comment.body} empty="(empty comment)" />
+      <div slot="actions" className="comment-actions">
+        {children}
+      </div>
+    </ChatMessage>
+  );
+}
+
+/** The first line of a comment, shortened, for "Replying to" above the box. */
+export function excerpt(body: string, max = 90): string {
+  const line = body.replace(/\s+/g, " ").trim();
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+}
 
 /** Discussion page: body, poll, comments with replies, answer, close and reopen, convert (section 3.7). */
 export function DiscussionPage({ route }: { route: Extract<Route, { name: "discussion" }> }) {
@@ -29,7 +53,11 @@ export function DiscussionPage({ route }: { route: Extract<Route, { name: "discu
   const [actionError, setActionError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [replyTo, setReplyTo] = useState<string | null>(null);
+  const [replying, setReplying] = useState<ReplyTarget | null>(null);
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const composer = useRef<ComponentRef<typeof MessageComposer>>(null);
+  const login = useSignedInLogin();
   const [closing, setClosing] = useState(false);
   const [converting, setConverting] = useState(false);
   const generation = useRef(0);
@@ -52,7 +80,8 @@ export function DiscussionPage({ route }: { route: Extract<Route, { name: "discu
     setDiscussion(null);
     setDisabled(false);
     setLoadError(null);
-    setReplyTo(null);
+    setReplying(null);
+    setDraft("");
     void reload();
   }, [reload]);
 
@@ -75,6 +104,31 @@ export function DiscussionPage({ route }: { route: Extract<Route, { name: "discu
       return false;
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** Replies go to the top-level comment (GitHub threads one level deep); the composer shows who is answered. */
+  function startReply(thread: CommentInfo, to: CommentInfo) {
+    setReplying({ threadId: thread.id, author: to.author ?? "ghost", excerpt: excerpt(to.body) });
+    requestAnimationFrame(() => composer.current?.querySelector("textarea")?.focus());
+  }
+
+  /** Posts the composer's text. The text stays in the box until GitHub has the comment, so a failure loses nothing. */
+  async function post(body: string) {
+    if (!body.trim() || sending || !canConfirmVisibility(visibility)) return;
+    setSending(true);
+    const target = replying;
+    const ok = await act(target ? "Reply posted." : "Comment posted.", () =>
+      api.commentDiscussion(owner, repo, number, {
+        body,
+        ...(target ? { replyToId: target.threadId } : {}),
+        visibilityConfirm: visibilityConfirmFor(visibility),
+      }),
+    );
+    setSending(false);
+    if (ok) {
+      setDraft("");
+      setReplying(null);
     }
   }
 
@@ -207,32 +261,11 @@ export function DiscussionPage({ route }: { route: Extract<Route, { name: "discu
         {comments.length === 0 && <p className="muted">No comments yet.</p>}
         <ol className="comment-list">
           {comments.map((c) => (
-            <li key={c.id} className={`comment${c.isAnswer ? " answer" : ""}`}>
-              <div className="comment-head small">
-                <b>{c.author ?? "ghost"}</b> <time dateTime={c.createdAt}>{new Date(c.createdAt).toLocaleString()}</time>
+            <li key={c.id} className={`comment-thread${c.isAnswer ? " answer" : ""}`}>
+              <Comment comment={c} me={login}>
                 {c.isAnswer && <span className="pill answered">Answer</span>}
-              </div>
-              <Markdown text={c.body} empty="(empty comment)" />
-              {c.replies && c.replies.length > 0 && (
-                <ol className="reply-list" aria-label={`Replies to ${c.author ?? "ghost"}`}>
-                  {c.replies.map((r) => (
-                    <li key={r.id} className="comment reply">
-                      <div className="comment-head small">
-                        <b>{r.author ?? "ghost"}</b> <time dateTime={r.createdAt}>{new Date(r.createdAt).toLocaleString()}</time>
-                      </div>
-                      <Markdown text={r.body} empty="(empty comment)" />
-                    </li>
-                  ))}
-                </ol>
-              )}
-              <div className="comment-actions">
-                <button
-                  type="button"
-                  className="link"
-                  aria-expanded={replyTo === c.id}
-                  onClick={() => setReplyTo(replyTo === c.id ? null : c.id)}
-                >
-                  Reply
+                <button type="button" className="link" onClick={() => startReply(c, c)}>
+                  Reply <span className="sr-only">to {c.author ?? "ghost"}</span>
                 </button>
                 {canMarkAnswer(d, c) && (
                   <button
@@ -244,38 +277,41 @@ export function DiscussionPage({ route }: { route: Extract<Route, { name: "discu
                     Mark as answer
                   </button>
                 )}
-              </div>
-              {replyTo === c.id && (
-                <CommentForm
-                  label={`Reply to ${c.author ?? "ghost"}`}
-                  submitLabel="Reply"
-                  repository={repository}
-                  visibility={visibility}
-                  autoFocus
-                  onSubmit={(body) =>
-                    act("Reply posted.", () =>
-                      api.commentDiscussion(owner, repo, number, { body, replyToId: c.id, visibilityConfirm: visibilityConfirmFor(visibility) }),
-                    ).then((ok) => {
-                      if (ok) setReplyTo(null);
-                      return ok;
-                    })
-                  }
-                  onCancel={() => setReplyTo(null)}
-                />
+              </Comment>
+              {c.replies && c.replies.length > 0 && (
+                <ol className="reply-list" aria-label={`Replies to ${c.author ?? "ghost"}`}>
+                  {c.replies.map((r) => (
+                    <li key={r.id}>
+                      <Comment comment={r} me={login}>
+                        {/* GitHub threads one level deep: a reply to a reply joins the same thread. */}
+                        <button type="button" className="link" onClick={() => startReply(c, r)}>
+                          Reply <span className="sr-only">to {r.author ?? "ghost"}</span>
+                        </button>
+                      </Comment>
+                    </li>
+                  ))}
+                </ol>
               )}
             </li>
           ))}
         </ol>
 
-        <CommentForm
-          label="Add a comment"
-          submitLabel="Comment"
-          repository={repository}
-          visibility={visibility}
-          onSubmit={(body) =>
-            act("Comment posted.", () => api.commentDiscussion(owner, repo, number, { body, visibilityConfirm: visibilityConfirmFor(visibility) }))
-          }
-        />
+        <div className="comment-composer">
+          <VisibilityWarning visibility={visibility} repository={repository} action={replying ? "Your reply" : "Your comment"} />
+          <MessageComposer
+            ref={composer}
+            label={replying ? `Reply to ${replying.author}` : "Add a comment"}
+            placeholder={replying ? `Reply to ${replying.author}…` : "Add a comment…"}
+            value={draft}
+            entersends={false}
+            sendlabel={sending ? "Posting…" : `${replying ? "Reply" : "Comment"}${visibility === "PUBLIC" ? " publicly" : ""}`}
+            disabled={sending || !canConfirmVisibility(visibility)}
+            replyto={replying ? { author: replying.author, text: replying.excerpt } : null}
+            onValueChange={(event) => setDraft(String(event.detail ?? ""))}
+            onReplycancel={() => setReplying(null)}
+            onSend={(event) => void post(String(event.detail ?? ""))}
+          />
+        </div>
       </section>
 
       <CloseDialog
@@ -305,51 +341,6 @@ export function DiscussionPage({ route }: { route: Extract<Route, { name: "discu
         />
       )}
     </article>
-  );
-}
-
-function CommentForm(props: {
-  label: string;
-  submitLabel: string;
-  repository: string;
-  visibility: RepoInfo["visibility"] | null;
-  autoFocus?: boolean;
-  /** Resolves true when the comment was posted, so the field is cleared. */
-  onSubmit: (body: string) => Promise<boolean>;
-  onCancel?: () => void;
-}) {
-  const id = useId();
-  const [body, setBody] = useState("");
-  const [sending, setSending] = useState(false);
-  const ready = body.trim() !== "" && canConfirmVisibility(props.visibility);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!ready || sending) return;
-    setSending(true);
-    const ok = await props.onSubmit(body);
-    setSending(false);
-    if (ok) setBody("");
-  }
-
-  return (
-    <form className="comment-form" onSubmit={submit}>
-      <label className="field" htmlFor={id}>
-        <span className="field-label">{props.label}</span>
-        <textarea id={id} value={body} onChange={(e) => setBody(e.target.value)} maxLength={65536} rows={4} autoFocus={props.autoFocus} />
-      </label>
-      <VisibilityWarning visibility={props.visibility} repository={props.repository} action="Your comment" />
-      <div className="dialog-actions">
-        {props.onCancel && (
-          <button type="button" className="button" onClick={props.onCancel} disabled={sending}>
-            Cancel
-          </button>
-        )}
-        <button type="submit" className="button primary" disabled={!ready || sending}>
-          {sending ? "Posting…" : props.visibility === "PUBLIC" ? `${props.submitLabel} publicly` : props.submitLabel}
-        </button>
-      </div>
-    </form>
   );
 }
 

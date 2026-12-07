@@ -9,4 +9,6 @@
   --danger: var(--err);
   --column: color-mix(in srgb, var(--panel) 55%, var(--bg));
   --column-over: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  --mention: var(--warn);
+  --mention-wash: var(--warn-bg);
 }

@@ -1,6 +1,6 @@
 # 0014. The web app takes UI components from Zubra's registry
 
-**Status:** accepted (the board on `kanban-column` and `dropdown-menu`; Analytics on `line-chart` and `donut-chart`; Sprint on `progress-ring`)
+**Status:** accepted (the board on `kanban-column` and `dropdown-menu`; Analytics on `line-chart` and `donut-chart`; Sprint on `progress-ring`; discussion comments on `chat-message` and `message-composer`)
 
 ## Context
 
@@ -40,5 +40,14 @@ for keyboard use and announced state. `@zubra/unplugin` makes a `.zb` import in 
   (the registry's shows two decimals, for prices), set to 0 for counts.
 - Each Sprint lane with items shows a `progress-ring` of finished items (closed issues and merged pull requests, as
   Analytics counts them). The ring is hidden from screen readers; the lane's text says the same count.
-- Next candidates: `modal-dialog` for the item editor, `tag-input` and `combo-box` for labels and assignees,
-  `segmented-control` for the view tabs, and `chat-message` for Discussions.
+- Discussion comments are `chat-message`s and the comment box is a `message-composer`, both changed in our copies to
+  fit GitHub: the message body is a slot (the app's Markdown render), with an `actions` slot under it and the date in
+  a `<time datetime>`; the reaction toolbar is off (`toolbar={false}`; the API has no reactions). The composer's text
+  is the two-way `value` prop and Send no longer clears it, so a failed post keeps what was written; with
+  `entersends={false}` Enter is a new line and Ctrl+Enter sends (comments are Markdown); `sendlabel` says
+  "Comment publicly" on a public repository. One composer serves the page: Reply on any comment points it at that
+  thread's top-level comment, since GitHub threads one level deep. `zubra check src/zubra` checks the copies.
+- The signed-in login reaches pages through `SignedInLogin` (src/signed-in.ts), so a message by the signed-in
+  person is marked.
+- Next candidates: `modal-dialog` for the item editor, `tag-input` and `combo-box` for labels and assignees, and
+  `segmented-control` for the view tabs.

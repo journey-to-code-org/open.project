@@ -7,6 +7,7 @@ import { keepHeadingFocus } from "./focus";
 import { useLiveInvalidation, type LiveScope, type LiveStatus } from "./live";
 import { formatRoute, parseRoute, type Route } from "./router";
 import { SignIn } from "./pages/SignIn";
+import { SignedInLogin } from "./signed-in";
 import { Home } from "./pages/Home";
 import { ProjectPage } from "./pages/project/ProjectPage";
 import { RepoPage } from "./pages/repo/RepoPage";
@@ -75,9 +76,11 @@ export function App() {
       {banner === "expired" && <div className="banner warn">That Discord link expired. Run /link again.</div>}
       {banner === "confirm-tracker" && <ConfirmTrackerLink login={me.login} />}
       {banner === "tracker-expired" && <div className="banner warn">That tracker link expired. Create the ticket again to get a new one.</div>}
-      <ErrorBoundary key={key}>
-        <Page route={route} />
-      </ErrorBoundary>
+      <SignedInLogin.Provider value={me.login}>
+        <ErrorBoundary key={key}>
+          <Page route={route} />
+        </ErrorBoundary>
+      </SignedInLogin.Provider>
     </Layout>
   );
 }

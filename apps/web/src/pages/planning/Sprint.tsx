@@ -4,6 +4,7 @@ import { clearField, getProject, setField } from "../../api/projects";
 import { Dialog } from "../../components/Dialog";
 import { LiveRegion } from "../../components/LiveRegion";
 import { useLiveInvalidation } from "../../live";
+import DropdownMenu from "../../zubra/dropdown-menu.zb";
 import ProgressRing from "../../zubra/progress-ring.zb";
 import { IterationSetup } from "./IterationSetup";
 import {
@@ -12,6 +13,7 @@ import {
   formatRange,
   iterationFields,
   laneFinished,
+  laneMoves,
   laneIdFor,
   laneTotals,
   moveAction,
@@ -314,14 +316,11 @@ function Card({
   busy: boolean;
   onMove: (item: ProjectItem, to: string | null) => void;
 }) {
-  const current = lane.bucket.iterationId ?? "";
-  const [target, setTarget] = useState(current);
-  useEffect(() => setTarget(current), [current]);
+  const moves = laneMoves(lanes, lane);
   const c = item.content;
   const title = cardTitle(item);
   const estimate = estimateOf(item, estimateFieldId);
   const stale = staleIterationTitle(item, iterationFieldId, known);
-  const selectId = `${ids}-move-${item.id}`;
   const redacted = c.type === "REDACTED";
 
   return (
@@ -341,29 +340,20 @@ function Card({
         {estimate !== null && ` · estimate ${estimate}`}
         {stale && ` · was in ${stale}`}
       </p>
-      {!redacted && (
-        <form
+      {!redacted && moves.length > 0 && (
+        <DropdownMenu
           className="sprint-move"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onMove(item, target === "" ? null : target);
+          data-control="move"
+          items={moves.map(({ value, label }) => ({ value, label, disabled: busy }))}
+          onItemselect={(event: CustomEvent<unknown>) => {
+            const picked = moves.find((m) => m.value === event.detail);
+            if (picked) onMove(item, picked.to);
           }}
         >
-          <label htmlFor={selectId} className="sr-only">
-            Iteration for {title}
-          </label>
-          <select id={selectId} value={target} onChange={(e) => setTarget(e.target.value)} disabled={busy}>
-            {lanes.map((l) => (
-              <option key={l.key} value={l.bucket.iterationId ?? ""}>
-                {l.bucket.title}
-                {l.bucket.completed ? " (completed)" : ""}
-              </option>
-            ))}
-          </select>
-          <button type="submit" className="button" disabled={busy || target === current}>
-            {busy ? "Moving…" : "Move"}
-          </button>
-        </form>
+          <span slot="label">
+            {busy ? "Moving…" : "Move"} <span className="sr-only">{title} to another iteration</span>
+          </span>
+        </DropdownMenu>
       )}
     </li>
   );

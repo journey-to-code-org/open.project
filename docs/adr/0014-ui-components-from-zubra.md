@@ -49,5 +49,20 @@ for keyboard use and announced state. `@zubra/unplugin` makes a `.zb` import in 
   thread's top-level comment, since GitHub threads one level deep. `zubra check src/zubra` checks the copies.
 - The signed-in login reaches pages through `SignedInLogin` (src/signed-in.ts), so a message by the signed-in
   person is marked.
-- Next candidates: `modal-dialog` for the item editor, `tag-input` and `combo-box` for labels and assignees, and
-  `segmented-control` for the view tabs.
+- Sprint cards move between iterations through the same `dropdown-menu` as board cards ("Move to Sprint 3",
+  "Remove from its iteration"), in place of a select and a Move button.
+
+## Not used, and why
+
+Each was checked against the part it would replace; each would have been a step back here.
+
+- **`modal-dialog`** for `components/Dialog.tsx`: it closes on a click on the backdrop, which would throw away an edit
+  in progress, and it has no busy state (ours keeps Escape and Close from closing while a write runs, so the result
+  stays visible) and no description. Both are native `<dialog>`, so there is nothing else to gain.
+- **`tag-input`** for labels: it is for free tags. It lowercases and hyphenates what is typed ("good first issue"
+  becomes "good-first-issue", which is not the label) and lets anyone invent a label; GitHub labels are picked from
+  the repository's own.
+- **`combo-box`** for assignees and reviewers: it picks one value from a list it filters itself. Assignees are several
+  people from a search GitHub runs, and it would add two Zag.js packages.
+- **`segmented-control`** for the view tabs: it is a radio group. The tabs are links to separate pages
+  (`aria-current="page"`), which a radio group would misdescribe.

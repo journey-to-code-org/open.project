@@ -75,6 +75,7 @@ function route(over: Partial<TrackerRoute> = {}): TrackerRoute {
     issueTypes: null,
     allowPublic: false,
     syncStatus: false,
+    syncComments: false,
     ...over,
   };
 }
@@ -183,6 +184,7 @@ function jira(t: ExternalTicket | null, opts: { failNotify?: boolean } = {}) {
       if (opts.failNotify) throw new TrackerError("refused", 503);
       seen.remotes.push(link);
     },
+    getComment: async () => null,
     selfAccountId: async () => null,
   };
   return { adapter, seen };
@@ -204,6 +206,7 @@ function bridge() {
     addRemoteLink: async (_id, link) => {
       seen.remotes.push(link);
     },
+    getComment: async () => null,
     selfAccountId: async () => null,
   };
   return { adapter, seen };

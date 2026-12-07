@@ -41,7 +41,8 @@ export async function receiveTrackerWebhook(
       installationId: null,
       owner: null,
       nodeId: event.externalId,
-      projectNodeId: null,
+      // A tracker job has no project; a "commented" job keeps the comment's id here (D68). Ids only.
+      projectNodeId: event.kind === "commented" ? (event.commentId ?? null) : null,
       contentNodeId: event.actorId,
       repositoryNodeId: null,
       headSha: null,

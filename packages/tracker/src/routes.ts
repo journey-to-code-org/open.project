@@ -15,6 +15,7 @@ const SETTINGS = new Set([
   "issueTypes",
   "allowPublic",
   "syncStatus",
+  "syncComments",
 ]);
 const PROJECT_KEY = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
 /** The bridge's project is free text (B-h): letters, digits, "_" and "-", up to 64 characters. */
@@ -68,6 +69,11 @@ export function routeKeyOf(route: TrackerRoute): string {
 }
 
 /** Whether a configured route has this key. */
+/** The configured route with this key, or undefined. */
+export function routeByKey(routes: TrackerRoute[], key: string | null | undefined): TrackerRoute | undefined {
+  return key ? routes.find((route) => routeKeyOf(route) === key) : undefined;
+}
+
 export function routeExists(routes: TrackerRoute[], key: string): boolean {
   return routes.some((route) => routeKeyOf(route) === key);
 }
@@ -112,6 +118,7 @@ function parseRoute(entry: unknown, i: number, enabled: Enabled): TrackerRoute {
     issueTypes: issueTypesOf(i, provider, entry.issueTypes),
     allowPublic: flagOf(i, "allowPublic", entry.allowPublic),
     syncStatus: flagOf(i, "syncStatus", entry.syncStatus),
+    syncComments: flagOf(i, "syncComments", entry.syncComments),
   };
 }
 

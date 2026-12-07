@@ -20,6 +20,7 @@ import type {
   Store,
   TeamsEndpoint,
   ColumnLimit,
+  TrackerCommentDirection,
   PushCategory,
   PushDevice,
   PushPreferences,
@@ -343,6 +344,17 @@ export class PostgresStore implements Store {
     if (logins.length === 0) return [];
     const r = await this.pool.query("SELECT github_id FROM github_users WHERE lower(login) = ANY($1::text[]) ORDER BY github_id", [logins.map((l) => l.toLowerCase())]);
     return r.rows.map((row) => Number(row.github_id));
+  }
+
+  async claimTrackerComment(linkId: string, direction: TrackerCommentDirection, sourceId: string): Promise<boolean> {
+    const r = await this.pool.query(
+      "INSERT INTO tracker_comment_syncs (link_id, direction, source_id) VALUES ($1, $2, $3) ON CONFLICT (link_id, direction, source_id) DO NOTHING",
+      [linkId, direction, sourceId],
+    );
+    return r.rowCount === 1;
+  }
+  async releaseTrackerComment(linkId: string, direction: TrackerCommentDirection, sourceId: string): Promise<void> {
+    await this.pool.query("DELETE FROM tracker_comment_syncs WHERE link_id = $1 AND direction = $2 AND source_id = $3", [linkId, direction, sourceId]);
   }
 
   async columnLimits(projectNodeId: string): Promise<ColumnLimit[]> {

@@ -18,6 +18,7 @@ import type {
   Store,
   TeamsEndpoint,
   ColumnLimit,
+  TrackerCommentDirection,
   PushCategory,
   PushDevice,
   PushPreferences,
@@ -110,6 +111,7 @@ export class MemoryStore implements Store {
   private calendarFeeds = new Map<string, { info: CalendarFeedInfo; tokenHash: string; revokedAt: string | null }>();
 
   private columnLimitRows = new Map<string, ColumnLimit>();
+  private trackerCommentClaims = new Set<string>();
   private pushDeviceRows = new Map<string, PushTarget & { endpointHash: string }>();
   private pushPrefs = new Map<number, PushPreferences>();
 
@@ -172,6 +174,18 @@ export class MemoryStore implements Store {
   }
   private pushRows(githubId: number) {
     return [...this.pushDeviceRows.values()].filter((d) => d.githubId === githubId).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+  }
+
+  async claimTrackerComment(linkId: string, direction: TrackerCommentDirection, sourceId: string): Promise<boolean> {
+    // The link must exist, as the foreign key requires in Postgres.
+    if (!this.trackerLinks.has(linkId)) throw new Error("tracker link not found");
+    const key = JSON.stringify([linkId, direction, sourceId]);
+    if (this.trackerCommentClaims.has(key)) return false;
+    this.trackerCommentClaims.add(key);
+    return true;
+  }
+  async releaseTrackerComment(linkId: string, direction: TrackerCommentDirection, sourceId: string): Promise<void> {
+    this.trackerCommentClaims.delete(JSON.stringify([linkId, direction, sourceId]));
   }
 
   async columnLimits(projectNodeId: string): Promise<ColumnLimit[]> {
@@ -684,6 +698,7 @@ export class MemoryStore implements Store {
   }
   async deleteTrackerLink(id: string): Promise<void> {
     this.trackerLinks.delete(id);
+    for (const key of this.trackerCommentClaims) if ((JSON.parse(key) as string[])[0] === id) this.trackerCommentClaims.delete(key);
   }
   /** Only an unfilled reservation made at this exact time goes: none of its three node ids is set yet (ADR 0012). */
   async releaseTrackerReservation(id: string, createdAt: number): Promise<boolean> {

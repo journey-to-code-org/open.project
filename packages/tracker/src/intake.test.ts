@@ -43,6 +43,7 @@ function setup(o: SetupOpts = {}) {
     getTicket: async () => null,
     moveToCategory: async () => "unchanged",
     comment: async () => undefined,
+    getComment: async () => null,
     addRemoteLink: async () => undefined,
     selfAccountId,
   };

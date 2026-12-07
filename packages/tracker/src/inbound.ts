@@ -1,6 +1,7 @@
-// The inbound job sink: runs queued tracker webhooks (created, status_changed) with outbox retries (ADR 0005, ADR 0012).
+// The inbound job sink: runs queued tracker webhooks (created, status_changed, commented) with outbox retries (ADR 0005, ADR 0012).
 // A job carries ids only (D-d), so everything it needs is read from the tracker and GitHub at run time.
 import type { JobEvent, JobEventSink } from "@open-project/sync";
+import { handleTicketComment } from "./comments";
 import { handleCreated } from "./create";
 import { handleStatusChange } from "./update";
 import { TrackerError, type InboundEvent, type TrackerAdapter, type TrackerDeps } from "./types";
@@ -29,6 +30,7 @@ export function trackerInboundSink(deps: TrackerDeps): JobEventSink {
         return;
       }
       if (inbound.kind === "created") await handleCreated(deps, adapter, inbound);
+      else if (inbound.kind === "commented") await handleTicketComment(deps, adapter, inbound);
       else await handleStatusChange(deps, adapter, inbound);
     },
   };
@@ -48,11 +50,16 @@ export function inboundFromJob(event: JobEvent): InboundEvent | null {
   if (event.subject !== "tracker") return null;
   const nodeId = event.nodeId;
   if (nodeId === null) return null;
-  const match = /^(jira|linear):(created|status_changed)$/.exec(event.kind);
+  const match = /^(jira|linear):(created|status_changed|commented)$/.exec(event.kind);
   const provider = match?.[1];
   const kind = match?.[2];
   if (provider !== "jira" && provider !== "linear") return null;
-  if (kind !== "created" && kind !== "status_changed") return null;
+  if (kind !== "created" && kind !== "status_changed" && kind !== "commented") return null;
+  if (kind === "commented") {
+    // The comment's id rides in projectNodeId (intake.ts). Without it the job cannot be done.
+    if (!event.projectNodeId) return null;
+    return { provider, kind, externalId: nodeId, commentId: event.projectNodeId, actorId: event.contentNodeId, eventKey: event.deliveryId };
+  }
   return {
     provider,
     kind,

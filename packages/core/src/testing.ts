@@ -79,6 +79,7 @@ export function createFakeGateways(overrides: Partial<ActingGateways> = {}): Act
     access: overrides.access ?? unstubbed("AccessGateway"),
     notifications: overrides.notifications ?? unstubbed("NotificationGateway"),
     account: overrides.account ?? unstubbed("AccountGateway"),
+    comments: overrides.comments ?? unstubbed("CommentGateway"),
     rest: overrides.rest ?? fakeRest({}).fn,
   };
 }

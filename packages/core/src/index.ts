@@ -16,6 +16,7 @@ export * from "./planning";
 export * from "./access";
 export * from "./notifications";
 export * from "./account";
+export * from "./comments";
 export * from "./calendar";
 export {
   FieldConflictError,

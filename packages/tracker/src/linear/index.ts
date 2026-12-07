@@ -25,6 +25,7 @@ const ISSUE_QUERY = `query Issue($id: String!) { issue(id: $id) { id identifier 
 // states(first: 100) reads past Linear's default page size, so a team with many workflow states keeps its completed state.
 const ISSUE_STATE_QUERY = `query IssueState($id: String!) { issue(id: $id) { id state { id type } team { id states(first: 100) { nodes { id name type position } } } } }`;
 const SET_STATE_MUTATION = `mutation SetState($id: String!, $stateId: String!) { issueUpdate(id: $id, input: { stateId: $stateId }) { success } }`;
+const COMMENT_QUERY = `query Comment($id: String!) { comment(id: $id) { id body user { id } issue { id } } }`;
 const COMMENT_MUTATION = `mutation Comment($issueId: String!, $body: String!) { commentCreate(input: { issueId: $issueId, body: $body }) { success } }`;
 const ATTACH_MUTATION = `mutation Attach($issueId: String!, $url: String!, $title: String!) { attachmentCreate(input: { issueId: $issueId, url: $url, title: $title }) { success } }`;
 const VIEWER_QUERY = `query { viewer { id } }`;
@@ -130,6 +131,14 @@ export function createLinearAdapter(config: LinearConfig, fetchFn: typeof fetch 
         body: text,
       });
       if (result.commentCreate?.success !== true) throw new TrackerError("Linear refused the comment");
+    },
+
+    async getComment(externalId, commentId) {
+      const answer = await lookup<{ comment?: { id: string; body: string | null; user?: { id: string } | null; issue?: { id: string } | null } | null }>(COMMENT_QUERY, { id: commentId });
+      const c = answer?.comment;
+      // A comment on another issue is not this ticket's: treated as gone.
+      if (!c || c.issue?.id !== externalId) return null;
+      return { id: c.id, text: c.body ?? "", authorId: c.user?.id ?? null };
     },
 
     async addRemoteLink(externalId, link) {

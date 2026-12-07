@@ -50,7 +50,9 @@ export function createTracker(deps: TrackerDeps): TrackerRuntime {
     },
 
     async sinkNames(event: JobEvent): Promise<string[]> {
-      const tracked = event.subject === "project_item" || event.subject === "issue" || event.subject === "discussion";
+      // Comments on a linked issue or discussion find its link through contentNodeId, the item they are on (D68).
+      const tracked =
+        event.subject === "project_item" || event.subject === "issue" || event.subject === "discussion" || event.subject === "issue_comment" || event.subject === "discussion_comment";
       if (!tracked) return [];
       const ids = [event.nodeId, event.contentNodeId].filter((id): id is string => id !== null);
       if (ids.length === 0) return [];

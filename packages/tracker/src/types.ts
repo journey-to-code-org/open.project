@@ -42,6 +42,11 @@ export interface TrackerRoute {
   allowPublic: boolean;
   /** A status change in the tracker is written to the board's Status field, as the linked person (D54). Default false. */
   syncStatus: boolean;
+  /**
+   * Comments are copied both ways between the GitHub issue or discussion and the ticket (D68). Default false. A GitHub
+   * comment reaches the ticket through the integration account; a ticket comment reaches GitHub only as a linked person.
+   */
+  syncComments: boolean;
 }
 
 /** A ticket as an adapter reads it. Plain text only. Read with the integration's own tracker account. */
@@ -67,7 +72,15 @@ export interface ExternalTicket {
   creatorName: string | null;
 }
 
-export type InboundKind = "created" | "status_changed";
+/** A ticket comment as an adapter reads it (D68). Plain text only. */
+export interface ExternalComment {
+  id: string;
+  text: string;
+  /** The tracker account that wrote it, or null when the tracker does not say. */
+  authorId: string | null;
+}
+
+export type InboundKind = "created" | "status_changed" | "commented";
 
 /**
  * A verified tracker webhook, reduced to what the job needs. It carries ids only: no titles, descriptions or
@@ -86,6 +99,8 @@ export interface InboundEvent {
    * their duplicates collapse whatever the provider sends.
    */
   eventKey: string;
+  /** A "commented" event's comment id in the tracker (Jira comment id, Linear comment uuid). Ids only, never the text. */
+  commentId?: string;
   /**
    * The ticket as the webhook carried it. Only the generic bridge sends one, and it is handled in the request and
    * never stored (ADR 0012, D-d). Jira and Linear leave it out: their jobs hold ids only and read the ticket back.
@@ -140,6 +155,11 @@ export interface TrackerAdapter {
   ): Promise<"changed" | "unchanged" | "missing">;
   /** Adds a plain-text comment. Throws TrackerError on refusal. */
   comment(externalId: string, text: string): Promise<void>;
+  /**
+   * One comment on a ticket, read with the integration account (D68): its plain text and its author. Null when it no
+   * longer exists, or for a tracker that cannot be read back (the bridge).
+   */
+  getComment(externalId: string, commentId: string): Promise<ExternalComment | null>;
   /** Attaches a link to the ticket. The globalId makes Jira treat repeats as one link. */
   addRemoteLink(externalId: string, link: { globalId: string; url: string; title: string }): Promise<void>;
   /** The integration account's own id, so writes it makes are recognised and ignored. Null when unknown. */

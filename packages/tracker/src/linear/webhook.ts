@@ -31,12 +31,22 @@ export function verifyLinearWebhook(
 }
 
 /**
- * The inbound event for an Issue create, or an Issue update that changed the workflow state. Null for anything else,
+ * The inbound event for an Issue create, an Issue update that changed the workflow state, or a Comment create. Null for anything else,
  * and for malformed JSON. The event carries ids only (D-d). Its eventKey comes from the signed body (E-linear-key).
  */
 export function parseLinearWebhook(_headers: Record<string, string | undefined>, rawBody: string): InboundEvent | null {
   const body = parseJson(rawBody);
-  if (!body || body.type !== "Issue") return null;
+  if (!body) return null;
+  // A new comment on an issue (D68). Only ids are kept; the job reads the text back on a syncComments route.
+  if (body.type === "Comment") {
+    if (body.action !== "create" || !isRecord(body.data)) return null;
+    const commentId = body.data.id;
+    const issueId = body.data.issueId;
+    if (typeof commentId !== "string" || typeof issueId !== "string") return null;
+    const author = body.data.userId ?? (isRecord(body.actor) ? body.actor.id : undefined);
+    return { provider: "linear", kind: "commented", externalId: issueId, commentId, actorId: typeof author === "string" ? author : null, eventKey: sha256Hex(`linear|commented|${commentId}`) };
+  }
+  if (body.type !== "Issue") return null;
   const externalId = isRecord(body.data) ? body.data.id : undefined;
   if (typeof externalId !== "string") return null;
 

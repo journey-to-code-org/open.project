@@ -1,5 +1,6 @@
 // The outbound sink: GitHub changes move the linked ticket's status category, and closed, merged, answered or reopened
 // changes get a short comment (ADR 0012, D-e). It reads GitHub as the link's creator and never writes to GitHub (ADR 0004).
+import { deliverCommentToTracker, isCommentEvent } from "./comments";
 import type { ActingGateways } from "@open-project/core";
 import type { TrackerLink } from "@open-project/store";
 import type { JobEvent, JobEventSink } from "@open-project/sync";
@@ -56,6 +57,12 @@ export async function deliverToTracker(
   if (!link) return { skipped: "link removed" };
   if (!link.routeKey || !routeExists(deps.routes, link.routeKey)) return { skipped: "route no longer configured" };
   if (!(await creatorStillLinked(deps, link))) return { skipped: "creator no longer linked" };
+  // A new comment on the item goes to the ticket on a syncComments route (D68), and moves no status.
+  if (isCommentEvent(event)) {
+    const commentAdapter = deps.adapters[link.provider];
+    if (!commentAdapter) throw new TrackerError("tracker not configured");
+    return deliverCommentToTracker(deps, link, event, commentAdapter);
+  }
   const tracked = event.subject === "project_item" || event.subject === "issue" || event.subject === "discussion";
   if (!tracked || event.nodeId === null) return { skipped: "subject not tracked" };
   // A repository that denies automation gets no tracker call at all, as the status path checks it (R5-gate).

@@ -12,7 +12,8 @@ read them as the intent, not as exact labels.
 open.project can create a GitHub item from a ticket that someone creates in Jira, Linear or another tool. The
 item is created as the GitHub person who made the ticket, so GitHub decides what that person may do. After that,
 the item's board status and the ticket's status can be kept in step, and a short comment is added when the item
-closes or reopens. Comments, labels, assignees, due dates and later edits are not synced. The server stores ids,
+closes or reopens. A route can also copy new comments both ways (`syncComments`). Labels, assignees, due dates and
+later edits are not synced. The server stores ids,
 keys, ticket web addresses and link settings, not ticket content.
 
 Four words are used throughout:
@@ -63,7 +64,7 @@ Set `JIRA_WEBHOOK_SECRET` to a long random value. Then use one of these two ways
 
 - URL: `https://<public URL>/webhooks/jira`
 - Secret: the value of `JIRA_WEBHOOK_SECRET`
-- Events: issue created and issue updated
+- Events: issue created and issue updated, plus comment created for a route with `syncComments`
 
 Jira then signs each request. The server checks the `X-Hub-Signature-256` or `X-Hub-Signature` header, whose value
 is `sha256=` followed by the HMAC-SHA256 of the raw body, keyed with the secret.
@@ -121,15 +122,16 @@ without "Bearer", as Linear requires for API keys.
 In Linear's webhook settings, add a webhook with:
 
 - URL: `https://<public URL>/webhooks/linear`
-- Resource: Issues (create and update events)
+- Resource: Issues (create and update events), plus Comments for a route with `syncComments`
 - Signing secret: copy the secret that Linear shows into `LINEAR_WEBHOOK_SECRET`.
 
 Linear sends `Linear-Signature`, which is the hex HMAC-SHA256 of the raw
 body. The body also carries `webhookTimestamp` (milliseconds). The server refuses the request when that timestamp is
 more than five minutes from the server's clock.
 
-The server reads these fields: `type` (must be `Issue`), `action` (`create`, or `update` with `updatedFrom.stateId`
-for a status change), `data.id`, and `actor.id`. Other events are ignored (`202` with `"ignored"`).
+The server reads these fields: `type` (`Issue`, or `Comment`), `action` (`create`, or `update` with `updatedFrom.stateId`
+for a status change), `data.id`, and `actor.id`. For a `Comment` create it reads `data.id`, `data.issueId` and
+`data.userId`; the comment's text is fetched later, not taken from the webhook. Other events are ignored (`202` with `"ignored"`).
 
 ### 4c. The OAuth application (needed to link Linear accounts)
 
@@ -324,6 +326,7 @@ route. The first route whose provider, project, label and issue type all match a
 | `issueTypes` | no (Jira and bridge only) | `null` (every type) | 1 to 20 names of 1 to 80 characters, ignoring case. Not allowed for `linear`. |
 | `allowPublic` | no | `false` | Allows creation on, and status writes to, a PUBLIC repository or board (section 11). |
 | `syncStatus` | no | `false` | Lets a tracker status change move the board's Status field (section 8). |
+| `syncComments` | no | `false` | Copies new comments both ways between the ticket and the issue or discussion (section 8). Jira and Linear only; the bridge ignores it inbound. |
 
 Unknown keys are an error. The three kinds:
 
@@ -426,7 +429,8 @@ syncing, until you link again. Tickets already created stay as they are.
 | --- | --- | --- | --- |
 | Tracker to GitHub | Title and description of a new ticket | Yes, once, at creation | The title is cut to 256 characters. The body starts with `Created from <key>: <url>`, then the description, cut to 65,000 characters. |
 | Tracker to GitHub | Status after creation | Only with `syncStatus: true` | Writes the board's Status field, on a board item only, as the linked person. Skipped under `denyAutomation`, and on a PUBLIC board or repository unless `allowPublic` is set. |
-| Tracker to GitHub | Comments, labels, assignees, priorities, due dates | No | |
+| Tracker to GitHub | New comments | Only with `syncComments: true` | Posted as the GitHub person who linked the comment's author, ending with `From <key> in <tracker>`. Skipped when the author has not linked, for drafts, and on a PUBLIC repository unless `allowPublic`. Jira needs the `comment_created` webhook event; Linear needs `Comment` in the webhook's resource types. |
+| Tracker to GitHub | Comment edits and deletions, labels, assignees, priorities, due dates | No | |
 | Tracker to GitHub | Title or description edits after creation | No | |
 | Tracker to GitHub | Deletions | No | |
 | GitHub to tracker | Board Status of a linked item | Yes, always | Moves the tracker's status category. No comment. Needs a configured route and a linked creator. |
@@ -436,7 +440,8 @@ syncing, until you link again. Tickets already created stay as they are.
 | GitHub to tracker | Discussion reopened from done | Yes | Moves off done, and adds a reopened comment. |
 | GitHub to tracker | Draft status | Status only | No comment, because drafts have no number or URL. |
 | GitHub to tracker | Pull requests | No | No pull request event reaches the tracker sync, and creation never links a pull request. |
-| GitHub to tracker | Comments, labels, assignees, due dates, deletions | No | |
+| GitHub to tracker | New issue and discussion comments | Only with `syncComments: true` | Read as the link's creator and added as `Comment on GitHub: <url>` plus the text. The App needs the `issue_comment` and `discussion_comment` events. |
+| GitHub to tracker | Comment edits and deletions, labels, assignees, due dates, deletions | No | |
 | Either | A ticket that matches no route | Ignored | No comment and no write. |
 
 Two things to note. The status flow from GitHub to the tracker needs no `syncStatus`. The flow from the tracker to

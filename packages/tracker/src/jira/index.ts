@@ -101,6 +101,20 @@ export function createJiraAdapter(config: JiraConfig, fetchFn: typeof fetch = fe
       });
     },
 
+    async getComment(externalId, commentId) {
+      let comment: unknown;
+      try {
+        comment = await client.get("comment", `/rest/api/3/issue/${encodeURIComponent(externalId)}/comment/${encodeURIComponent(commentId)}`);
+      } catch (error) {
+        if (isNotFound(error)) return null;
+        throw error;
+      }
+      const record = asRecord(comment);
+      const id = stringOrNull(record?.id);
+      if (!record || id === null) return null;
+      return { id, text: adfToText(record.body), authorId: stringOrNull(asRecord(record.author)?.accountId) };
+    },
+
     async addRemoteLink(externalId, link) {
       await client.post("remotelink", `/rest/api/3/issue/${encodeURIComponent(externalId)}/remotelink`, {
         globalId: link.globalId,

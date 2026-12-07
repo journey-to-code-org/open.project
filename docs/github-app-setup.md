@@ -53,6 +53,7 @@ Subscribe the App to exactly the events in the list below. Each one is the name 
 - `pull_request_review`
 - `discussion`
 - `discussion_comment`
+- `issue_comment`
 - `projects_v2`
 - `label`
 - `milestone`
@@ -69,8 +70,9 @@ Subscribe the App to exactly the events in the list below. Each one is the name 
 <!-- events:end -->
 
 Not subscribed, on purpose: `deployment_status` (decision D39: deploy status is read on demand),
-`issue_comment`, `workflow_run` and `deployment` (no feature needs them, and `workflow_run` needs
-Actions, which is not requested). GitHub has no webhook for poll votes (decision D14).
+`workflow_run` and `deployment` (no feature needs them, and `workflow_run` needs Actions, which is not
+requested). `issue_comment` was added for tracker comment sync and @mention notifications; an App created before
+it needs the event ticked under **Subscribe to events** (no new permission: Issues covers it). GitHub has no webhook for poll votes (decision D14).
 
 What each event is for:
 
@@ -81,7 +83,8 @@ What each event is for:
 | `pull_request` | all actions | PR queue, notices | Pull requests |
 | `pull_request_review` | all actions | review state | Pull requests |
 | `discussion` | all actions | discussions | Discussions |
-| `discussion_comment` | created, deleted, edited | discussions | Discussions |
+| `discussion_comment` | created, deleted, edited | discussions, tracker comment sync, @mention notifications | Discussions |
+| `issue_comment` | created | tracker comment sync, @mention notifications | Issues |
 | `projects_v2` | closed, created, deleted, edited, reopened | project settings refresh | Projects |
 | `label` | archived, created, deleted, edited, unarchived | label lists | Metadata |
 | `milestone` | closed, created, deleted, edited, opened | milestone lists | Issues or Pull requests read |

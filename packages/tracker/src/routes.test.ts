@@ -14,6 +14,7 @@ const ISSUE_ROUTE: TrackerRoute = {
   issueTypes: null,
   allowPublic: false,
   syncStatus: false,
+  syncComments: false,
 };
 
 describe("routeKeyOf and routeExists (D-route)", () => {
@@ -60,6 +61,18 @@ function ticket(over: Partial<Pick<ExternalTicket, "projectKey" | "labels" | "is
   return { projectKey: "PHQ", labels: ["ops"], issueType: "Task", ...over };
 }
 
+describe("parseTrackerRoutes: syncComments (D68)", () => {
+  it("is off unless set, takes true, and refuses anything but a boolean", () => {
+    const base = { provider: "jira", project: "PHQ", kind: "issue", repository: "acme/widgets" };
+    expect(parseOne(base).syncComments).toBe(false);
+    expect(parseOne({ ...base, syncComments: true }).syncComments).toBe(true);
+    expect(() => parseOne({ ...base, syncComments: "yes" })).toThrow(/syncComments/);
+  });
+  it("does not change the route's key, so turning it on keeps existing links", () => {
+    expect(routeKeyOf({ ...ISSUE_ROUTE, syncComments: true })).toBe(routeKeyOf(ISSUE_ROUTE));
+  });
+});
+
 describe("parseTrackerRoutes", () => {
   it("returns no routes when the setting is unset, empty or whitespace", () => {
     expect(parseTrackerRoutes(undefined, BOTH)).toEqual([]);
@@ -89,6 +102,7 @@ describe("parseTrackerRoutes", () => {
         issueTypes: null,
         allowPublic: false,
         syncStatus: false,
+        syncComments: false,
       },
       {
         provider: "jira",
@@ -102,6 +116,7 @@ describe("parseTrackerRoutes", () => {
         issueTypes: null,
         allowPublic: false,
         syncStatus: false,
+        syncComments: false,
       },
       {
         provider: "linear",
@@ -115,6 +130,7 @@ describe("parseTrackerRoutes", () => {
         issueTypes: null,
         allowPublic: false,
         syncStatus: false,
+        syncComments: false,
       },
     ]);
   });
@@ -131,6 +147,7 @@ describe("parseTrackerRoutes", () => {
       issueTypes: ["Bug", "Task"],
       allowPublic: true,
       syncStatus: true,
+      syncComments: false,
     });
     expect(route).toMatchObject({
       githubProject: { owner: "acme", number: 9 },
@@ -139,6 +156,7 @@ describe("parseTrackerRoutes", () => {
       issueTypes: ["Bug", "Task"],
       allowPublic: true,
       syncStatus: true,
+      syncComments: false,
     });
   });
 

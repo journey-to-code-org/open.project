@@ -64,6 +64,7 @@ export const SUBJECTS: Record<string, { subject: Subject; key: string | null }> 
   pull_request_review_thread: { subject: "pull_request_review_thread", key: "thread" }, // VERIFY
   discussion: { subject: "discussion", key: "discussion" },
   discussion_comment: { subject: "discussion_comment", key: "comment" },
+  issue_comment: { subject: "issue_comment", key: "comment" },
   projects_v2: { subject: "projects_v2", key: "projects_v2" }, // VERIFY
   label: { subject: "label", key: "label" },
   milestone: { subject: "milestone", key: "milestone" },
@@ -160,14 +161,24 @@ export function normalizeJobWebhook(eventName: string, deliveryId: string, paylo
     owner,
     nodeId: nodeIdFor(eventName, body, obj),
     projectNodeId,
-    contentNodeId: isProjectItem ? asString(obj?.content_node_id) : null,
+    contentNodeId: isProjectItem ? asString(obj?.content_node_id) : parentOfComment(eventName, body),
     repositoryNodeId,
     headSha,
   };
 }
 
-/** Subjects a tracker link can follow: a linked ticket maps to a GitHub item of these kinds (ADR 0012). */
-const TRACKER_SUBJECTS: ReadonlySet<Subject> = new Set<Subject>(["project_item", "issue", "discussion"]);
+/** The issue or discussion a comment event is on, so tracker links on that item are found. Null for anything else. */
+function parentOfComment(eventName: string, body: Json): string | null {
+  if (eventName === "issue_comment") return asString(asObject(body.issue)?.node_id);
+  if (eventName === "discussion_comment") return asString(asObject(body.discussion)?.node_id);
+  return null;
+}
+
+/**
+ * Subjects a tracker link can follow: a linked ticket maps to a GitHub item of these kinds (ADR 0012), and comments on
+ * those items reach the ticket on routes with syncComments.
+ */
+const TRACKER_SUBJECTS: ReadonlySet<Subject> = new Set<Subject>(["project_item", "issue", "discussion", "issue_comment", "discussion_comment"]);
 
 /**
  * The sinks a job event is routed to (DESIGN.md 2.1, 3.2). Returns base names:

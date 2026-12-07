@@ -70,7 +70,7 @@ const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  * The mutating routes that take cross-site requests: the provider webhooks, each checked by its signature. They carry
  * no session, so a browser's Origin or Sec-Fetch-Site adds nothing to guard.
  */
-const WEBHOOK_ROUTES = new Set(["/webhooks/github", "/webhooks/jira", "/webhooks/linear", "/webhooks/bridge", "/chat/slack/commands", "/chat/teams/:endpointId"]);
+const WEBHOOK_ROUTES = new Set(["/webhooks/github", "/webhooks/jira", "/webhooks/linear", "/webhooks/bridge", "/chat/slack/commands", "/chat/slack/interactions", "/chat/teams/:endpointId"]);
 
 /**
  * Every mutation except the webhooks is refused across sites (DESIGN.md rule 17). The decision uses the

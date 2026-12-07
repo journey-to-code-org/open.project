@@ -9,7 +9,10 @@
 // answer says to check the project before sending a change again.
 import {
   handleInbound,
+  handleSlackAction,
+  isSlackActionResponseUrl,
   isSlackResponseUrl,
+  parseSlackActionPayload,
   registeredChat,
   teamsCommandText,
   verifySlackSignature,
@@ -60,7 +63,13 @@ function within(work: Promise<InboundReply>, ms: number): Promise<Settled> {
 
 function slackBody(reply: InboundReply) {
   // A private reply is ephemeral: only the sender sees it. Links are not unfurled, so no preview leaks a title.
-  return { response_type: reply.private ? "ephemeral" : "in_channel", text: reply.text, unfurl_links: false, unfurl_media: false };
+  return {
+    response_type: reply.private ? "ephemeral" : "in_channel",
+    text: reply.text,
+    ...(reply.blocks ? { blocks: reply.blocks } : {}),
+    unfurl_links: false,
+    unfurl_media: false,
+  };
 }
 
 export async function chatInboundRoutes(app: FastifyInstance, opts: ChatInboundOptions) {
@@ -112,6 +121,49 @@ export async function chatInboundRoutes(app: FastifyInstance, opts: ChatInboundO
         .catch(() => req.log.warn({ platform: "slack" }, "chat command: the late answer could not be posted"));
     }
     return reply.send({ response_type: "ephemeral", text: SLACK_HOLD });
+  });
+
+  /**
+   * A click on the interactive board (packages/chat/src/slack-actions.ts). Signed like a slash command. Slack wants an
+   * answer within 3 seconds, so the click is acknowledged at once and the result goes to the action's response_url:
+   * the board, replaced in place, or a private message.
+   */
+  app.post("/chat/slack/interactions", async (req, reply) => {
+    if (!opts.slackSigningSecret) return reply.code(404).send({ error: "Not found" });
+    const raw = typeof req.body === "string" ? req.body : "";
+    const timestamp = req.headers["x-slack-request-timestamp"];
+    const signature = req.headers["x-slack-signature"];
+    const valid =
+      typeof timestamp === "string" &&
+      typeof signature === "string" &&
+      verifySlackSignature({ signingSecret: opts.slackSigningSecret, timestamp, rawBody: raw, signature, nowSec: nowSec() });
+    if (!valid) return reply.code(401).send({ error: "bad signature" });
+
+    let payload: unknown;
+    try {
+      payload = JSON.parse(new URLSearchParams(raw).get("payload") ?? "");
+    } catch {
+      return reply.code(400).send({ error: "invalid payload" });
+    }
+    const action = parseSlackActionPayload(payload);
+    // Anything but a block action (a shortcut, a view submission) is acknowledged and ignored.
+    if (!action) return reply.code(200).send();
+    if (!isSlackActionResponseUrl(action.responseUrl)) return reply.code(400).send({ error: "bad response_url" });
+
+    const post = (body: Record<string, unknown>) =>
+      fetchFn(action.responseUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    void handleSlackAction(deps, action)
+      .then((result) => {
+        if (!result) return;
+        if ("replace" in result) return post({ replace_original: true, text: result.replace.text, blocks: result.replace.blocks, unfurl_links: false, unfurl_media: false });
+        return post({ response_type: "ephemeral", replace_original: false, text: result.message });
+      })
+      .catch((err: unknown) => {
+        req.log.error({ err: err instanceof Error ? err.name : "Error", platform: "slack" }, "chat action failed");
+        return post({ response_type: "ephemeral", replace_original: false, text: FAILED });
+      })
+      .catch(() => req.log.warn({ platform: "slack" }, "chat action: the answer could not be posted"));
+    return reply.code(200).send();
   });
 
   app.post<{ Params: { endpointId: string } }>(

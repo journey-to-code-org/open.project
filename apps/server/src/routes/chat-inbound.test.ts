@@ -24,10 +24,26 @@ async function start(o: { slackSecret?: string | null; slow?: boolean } = {}) {
     if (o.slow) await new Promise((r) => setTimeout(r, 60));
     return {};
   });
+  const status = { id: "F_S", options: [{ id: "o_todo", name: "Todo" }, { id: "o_done", name: "Done" }] };
+  const board = {
+    id: "PVT_1",
+    number: 3,
+    title: "Roadmap",
+    url: "https://github.com/orgs/acme/projects/3",
+    closed: false,
+    public: false,
+    owner: "acme",
+    status,
+    fields: [],
+    items: [{ id: "PVTI_A", status: status.options[0], content: { type: "DRAFT_ISSUE", id: "D_A", title: "Ship", body: "" }, assignees: [], fields: [] }],
+  };
+  const setStatus = vi.fn(async () => {});
   const gateways = {
     projects: {
       findProject: vi.fn(async () => ({ id: "PVT_1", number: 3, title: "Roadmap", url: "u", closed: false, owner: "acme" })),
       isPublic: vi.fn(async () => false),
+      getProject: vi.fn(async () => board),
+      setStatus,
       createDraft,
     },
   } as unknown as ActingGateways;
@@ -69,7 +85,7 @@ async function start(o: { slackSecret?: string | null; slow?: boolean } = {}) {
     });
     return app.inject({ method: "POST", url: `/chat/teams/${endpointId}`, headers: { "content-type": "application/json", authorization: `HMAC ${teamsSignature(token, body)}` }, payload: body });
   };
-  return { app, store, api, slack, teams, createDraft, fetchFn, cipher };
+  return { app, store, api, slack, teams, createDraft, setStatus, fetchFn, cipher };
 }
 
 describe("Slack slash commands", () => {
@@ -183,5 +199,84 @@ describe("chat accounts in the web app", () => {
   it("needs a session for the link code", async () => {
     const t = await start();
     expect((await t.app.inject({ method: "POST", url: "/api/chat/link-code", headers: { "content-type": "application/json" }, payload: "{}" })).statusCode).toBe(401);
+  });
+});
+
+describe("Slack buttons (block actions)", () => {
+  const ACTION_URL = "https://hooks.slack.com/actions/T1/987654/xyzABC";
+
+  async function linkedChannel() {
+    const t = await start();
+    const code = (await t.api("POST", "/api/chat/link-code", {})).json().code as string;
+    await t.slack({ text: `link ${code}` });
+    await t.slack({ text: "use acme 3" });
+    t.fetchFn.mockClear();
+    const click = (payload: Record<string, unknown>, sign: (body: string) => string = (b) => slackSignature(SLACK_SECRET, String(NOW), b)) => {
+      const body = new URLSearchParams({ payload: JSON.stringify(payload) }).toString();
+      return t.app.inject({
+        method: "POST",
+        url: "/chat/slack/interactions",
+        headers: { "content-type": "application/x-www-form-urlencoded", "x-slack-request-timestamp": String(NOW), "x-slack-signature": sign(body), origin: "https://slack.com" },
+        payload: body,
+      });
+    };
+    return { ...t, click };
+  }
+  const move = (over: Record<string, unknown> = {}) => ({
+    type: "block_actions",
+    team: { id: "T1" },
+    user: { id: "U1" },
+    channel: { id: "C1" },
+    response_url: ACTION_URL,
+    actions: [{ action_id: "refresh", block_id: "board" }],
+    ...over,
+  });
+
+  it("acknowledges at once and replaces the board through the action's response_url, across sites", async () => {
+    const t = await linkedChannel();
+    const r = await t.click(move());
+    expect(r.statusCode).toBe(200);
+    await vi.waitFor(() => expect(t.fetchFn).toHaveBeenCalled());
+    const [url, init] = t.fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(ACTION_URL);
+    const body = JSON.parse(String(init.body));
+    expect(body).toMatchObject({ replace_original: true, text: expect.stringContaining("Roadmap") });
+    expect(JSON.stringify(body.blocks)).toContain("item:PVTI_A");
+  });
+
+  it("moves a card as the linked Slack user", async () => {
+    const t = await linkedChannel();
+    await t.click(move({ actions: [{ action_id: "move", block_id: "item:PVTI_A", selected_option: { value: "o_done" } }] }));
+    await vi.waitFor(() => expect(t.fetchFn).toHaveBeenCalled());
+    expect(t.setStatus).toHaveBeenCalledWith("PVT_1", "PVTI_A", "F_S", "o_done");
+    expect(JSON.parse(String((t.fetchFn.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toMatchObject({ replace_original: true });
+  });
+
+  it("tells a Slack user who isn't linked to link first, privately", async () => {
+    const t = await linkedChannel();
+    await t.click(move({ user: { id: "U_OTHER" } }));
+    await vi.waitFor(() => expect(t.fetchFn).toHaveBeenCalled());
+    expect(JSON.parse(String((t.fetchFn.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toMatchObject({
+      response_type: "ephemeral",
+      replace_original: false,
+      text: expect.stringContaining("Link your GitHub account first"),
+    });
+    expect(t.setStatus).not.toHaveBeenCalled();
+  });
+
+  it("refuses an unsigned click, a response_url that isn't Slack's, and is off without the signing secret", async () => {
+    const t = await linkedChannel();
+    expect((await t.click(move(), () => "v0=" + "0".repeat(64))).statusCode).toBe(401);
+    expect((await t.click(move({ response_url: "https://evil.example/actions/T1/1/a" }))).statusCode).toBe(400);
+    expect(t.fetchFn).not.toHaveBeenCalled();
+    const off = await start({ slackSecret: null });
+    expect((await off.app.inject({ method: "POST", url: "/chat/slack/interactions", headers: { "content-type": "application/x-www-form-urlencoded" }, payload: "payload=%7B%7D" })).statusCode).toBe(404);
+  });
+
+  it("acknowledges and ignores anything that isn't a block action", async () => {
+    const t = await linkedChannel();
+    expect((await t.click({ type: "view_submission" })).statusCode).toBe(200);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(t.fetchFn).not.toHaveBeenCalled();
   });
 });

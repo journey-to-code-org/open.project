@@ -353,6 +353,10 @@ Each item is a live check. None of them is claimed as done.
       and from Safari on an iPhone, sign in with GitHub from the installed app, and check that the sign-in comes back
       into the app window. Deploy a change and check the installed app shows it on the next load. Checked so far only
       against `vite preview` in headless Chrome (installable, offline page, nothing from `/api` cached).
+- [ ] **LV26.** Slack buttons in a sandbox workspace (docs/chat-commands.md): with Interactivity pointed at
+      `/chat/slack/interactions`, send `/openproject board`, move a card with **Move to…** and check the Status changes on
+      GitHub as the clicking person and the board is replaced; press **Refresh**; click as an unlinked Slack user and
+      check the private "link first" message. Check `channel.id` and `team.id` in a real block_actions payload (VERIFY).
 - [ ] **LV25.** Push notifications on the deployed site with VAPID keys set (docs/push-notifications.md): turn them on in
       Chrome on a desktop and in the installed app on an iPhone, send a test, then request a review, assign an issue
       and @mention the person in a discussion comment on a sandbox repository. Check each arrives once, a private

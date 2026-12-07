@@ -17,5 +17,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["packages/*/src", "packages/*/scripts", "apps/*/src", "apps/*/vite.config.ts", "vitest.config.ts"]
+  "include": [".railway", "packages/*/src", "packages/*/scripts", "apps/*/scripts", "apps/*/src", "apps/*/vite.config.ts", "vitest.config.ts"]
 }

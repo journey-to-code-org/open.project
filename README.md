@@ -59,7 +59,7 @@ npm run dev:web             # http://localhost:5173 (proxies /api and /auth to t
 - Forward webhooks locally with a tunnel, e.g. `npx smee-client -u https://smee.io/<id> -t http://localhost:3000/webhooks/github`.
 - `npm run discord:register` installs the slash commands.
 
-Production: `npm run build && npm start`. The server serves the built web app itself.
+Production: deploy to Railway as in [docs/deploy-railway.md](docs/deploy-railway.md), or run the root `Dockerfile` on any container host (run `npm run db:migrate` first). Without Docker: `npm run build && npm start`; the server serves the built web app itself.
 
 ## Checks
 
@@ -91,6 +91,8 @@ Engineering:
 - Reconciliation for missed webhooks: built, live-verify later. Deliveries GitHub never recorded as failed are not recovered (D33).
 - Delivery-ledger pruning: built.
 - Rate-limit budgeting per installation: built, live-verify later. Single replica only (D11).
+- Deployment: built. A Docker image on Railway, declared in `.railway/railway.ts`; CI builds and boots the image. See [docs/deploy-railway.md](docs/deploy-railway.md).
+- Live checks: `npm run live-check` runs the GitHub GraphQL go-live checks against a sandbox. See [docs/live-checks.md](docs/live-checks.md).
 
 Not built:
 

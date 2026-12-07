@@ -154,7 +154,8 @@ export async function pullNotice(deps: NotifierDeps, channelId: string, event: J
  */
 export async function releaseNotice(deps: NotifierDeps, channelId: string, event: JobEvent): Promise<LineResult> {
   if (event.subject !== "release" || !event.nodeId || !event.repositoryNodeId) return { skipped: "not a release" };
-  // VERIFY: GitHub sends "published" for releases and pre-releases alike, and "released" as well for full releases.
+  // GitHub: "published" is sent when "a release, pre-release, or draft of a release is published"; "released" and
+  // "prereleased" can follow for the same release. Only "published" sends, so each release is announced once.
   if (event.action !== "published") return { skipped: "release action has no notice" };
   const mapping = (await deps.store.reposForChannel(channelId)).find((r) => r.repositoryNodeId === event.repositoryNodeId);
   if (!mapping) return { skipped: "repository not tracked by this channel" };

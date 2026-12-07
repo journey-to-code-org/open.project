@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
-    "start": "tsx --env-file-if-exists=../../.env src/main.ts"
+    "start": "tsx --env-file-if-exists=../../.env src/main.ts",
+    "live-check": "tsx --env-file-if-exists=../../.env scripts/live-check.ts"
   },
   "dependencies": {
     "@open-project/core": "*",

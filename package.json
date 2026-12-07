@@ -21,7 +21,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "discord:register": "npm run register -w @open-project/discord",
-    "db:migrate": "npm run migrate -w @open-project/store"
+    "db:migrate": "npm run migrate -w @open-project/store",
+    "live-check": "npm run live-check -w @open-project/server --"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.2",
@@ -30,6 +31,7 @@
     "axe-core": "^4.14.1",
     "graphql": "^16.15.0",
     "jsdom": "^31.0.1",
+    "railway": "^3.20.3",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0",
     "vitest": "^5.1.2"

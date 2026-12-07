@@ -1,6 +1,7 @@
 // Teams outgoing webhook signatures (D18). Teams signs the raw request body with HMAC-SHA256, keyed by the webhook's
 // security token decoded from base64, and sends "HMAC <base64 signature>" in the Authorization header.
-// https://learn.microsoft.com/microsoftteams/platform/webhooks-and-connectors/how-to/add-outgoing-webhook (VERIFY against a live request, LV5)
+// This is the computation in Microsoft's own sample (OfficeDev/msteams-samples-outgoing-webhook-nodejs). Outgoing
+// webhooks work in standard channels only, not private ones. A live request (LV21) is still the final word.
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;

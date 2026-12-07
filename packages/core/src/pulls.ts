@@ -199,12 +199,14 @@ function nodesOf<T>(conn: Conn<T> | null | undefined): T[] {
 }
 
 /**
- * Check conclusions (schema:2566-2595; DESIGN.md 4.1, critic 1 A13). SUCCESS and SKIPPED pass.
- * NEUTRAL is a failure until VERIFY confirms otherwise. No conclusion yet is PENDING. Unknown values fail closed.
+ * Check conclusions (schema:2566-2595; DESIGN.md 4.1, critic 1 A13). SUCCESS, SKIPPED and NEUTRAL pass, as they do for
+ * GitHub's required status checks: "Successful check statuses are success, skipped, and neutral" (GitHub Docs,
+ * "Troubleshooting required status checks", checked 2026-12-07). No conclusion yet is PENDING. Every other
+ * conclusion, and any value GitHub adds later, fails closed.
  */
 export function conclusionState(conclusion: string | null | undefined): CheckState {
   if (!conclusion) return "PENDING";
-  if (conclusion === "SUCCESS" || conclusion === "SKIPPED") return "SUCCESS";
+  if (conclusion === "SUCCESS" || conclusion === "SKIPPED" || conclusion === "NEUTRAL") return "SUCCESS";
   return "FAILURE";
 }
 
@@ -469,7 +471,8 @@ export class PullGateway {
 
   /**
    * Adds the thread to the viewer's pending review, creating that review when there is none. The input
-   * names only pullRequestReviewId (VERIFY: GitHub accepts a review id without pullRequestId). A new pending
+   * names only pullRequestReviewId, which the schema documents as "the Node ID of the review to modify"
+   * (AddPullRequestReviewThreadInput; pullRequestId is optional). A new pending
    * review is started on expectedHeadOid when given, so the line is anchored to the diff the reviewer saw.
    */
   async addThread(
@@ -483,7 +486,7 @@ export class PullGateway {
     });
   }
 
-  /** Replies post at once (VERIFY: no pending review is attached). */
+  /** Replies post at once: pullRequestReviewId, "the pending review to which the reply will belong", is left out (schema). */
   async replyToThread(threadId: string, body: string): Promise<void> {
     await this.gql(Q.REPLY_THREAD, { input: { pullRequestReviewThreadId: threadId, body } });
   }

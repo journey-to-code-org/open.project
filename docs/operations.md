@@ -316,7 +316,8 @@ Each item is a live check. None of them is claimed as done.
 
 - [ ] **LV1.** The App permission and event changes above are made, and the installation accepts them.
 - [ ] **LV2.** Each new GraphQL mutation runs against a sandbox organisation's repository and board, not
-      against potomac-hq or a board that matters.
+      against potomac-hq or a board that matters. `npm run live-check` covers the reads and the field, pull request
+      and intake writes (docs/live-checks.md).
 - [ ] **LV3.** Recorded deliveries for `sub_issues`, `status`, `push`, `installation` and
       `installation_repositories` are captured from a sandbox. Their payload keys are checked against the
       normalizer. Confirm the public-preview events too (`discussion`, `discussion_comment`, `projects_v2`,
@@ -331,7 +332,7 @@ Each item is a live check. None of them is claimed as done.
       session. Changelog and release PRs only after owner approval, on a sandbox branch. **Merges are never
       tested against potomac-hq.**
 - [ ] **LV8.** Organisation Projects V2 boards are checked with the owner's app session, because the
-      `gh` token lacks `read:project`.
+      `gh` token lacks `read:project`. `npm run live-check` reads them with a token that has the `project` scope.
 - [ ] **LV9.** The live feed through the production proxy: timeouts, reconnect, and the refetch after
       reconnect.
 - [ ] **LV10.** The rate budget against real `x-ratelimit` headers, and the secondary-limit behaviour.
@@ -347,7 +348,7 @@ Each item is a live check. None of them is claimed as done.
       delivery endpoints (D33); the `ProjectV2` public field (D48); and the Actions app id 15368.
 
 - [ ] **LV21.** Slack and Teams inbound commands, as listed in ADR 0013.
-- [ ] **LV22.** The new GraphQL writes on a sandbox: `updatePullRequest` with labels and a milestone (D46), and
+- [ ] **LV22.** Run with `npm run live-check -- --write` (docs/live-checks.md). The new GraphQL writes on a sandbox: `updatePullRequest` with labels and a milestone (D46), and
       `updateProjectV2Field` with options and with an iteration configuration (D21, D47), including that options and
       iterations sent with their ids keep item values. Check whether GitHub accepts overlapping iterations, which the
       server refuses.

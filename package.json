@@ -21,7 +21,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "discord:register": "npm run register -w @open-project/discord",
-    "db:migrate": "npm run migrate -w @open-project/store"
+    "db:migrate": "npm run migrate -w @open-project/store",
+    "live-check": "npm run live-check -w @open-project/server --"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.2",

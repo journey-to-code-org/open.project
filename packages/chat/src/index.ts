@@ -15,6 +15,7 @@ export * from "./url-check";
 export * from "./signature";
 export * from "./teams-signature";
 export * from "./inbound";
+export * from "./slack-actions";
 export * from "./format";
 export * from "./channels";
 export * from "./sink";

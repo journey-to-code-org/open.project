@@ -7,6 +7,7 @@
 // platform without private replies it is cut down: a board shows titles only when the project itself is public.
 import { InvalidInputError, itemTitle, NotFoundError, toBoard, type ActingGateways, type Project } from "@open-project/core";
 import type { ChatPlatform, Store } from "@open-project/store";
+import { boardBlocks } from "./slack-actions";
 
 export interface InboundCommand {
   platform: ChatPlatform;
@@ -23,6 +24,8 @@ export interface InboundReply {
   text: string;
   /** True when only the sender should see it. A platform that cannot do that shows it in the channel. */
   private: boolean;
+  /** Slack only: Block Kit blocks to show instead of the text (the interactive board, slack-actions.ts). */
+  blocks?: Record<string, unknown>[];
 }
 
 export interface InboundDeps {
@@ -178,6 +181,11 @@ async function board(deps: InboundDeps, cmd: InboundCommand): Promise<InboundRep
   const m = await channelProject(deps, cmd);
   const { gw } = await actingAs(deps, cmd);
   const project = await gw.projects.getProject(m.projectNodeId);
+  // Slack's reply is private to the sender, so it can carry the interactive board (titles, Move to…, Refresh).
+  if (cmd.platform === "slack") {
+    const interactive = boardBlocks(project, deps.webUrl);
+    return { text: interactive.text, blocks: interactive.blocks, private: true };
+  }
   return { text: boardText(cmd.platform, project, PRIVATE_REPLIES[cmd.platform] || project.public), private: true };
 }
 

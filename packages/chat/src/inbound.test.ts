@@ -106,8 +106,11 @@ describe("commands", () => {
     const { deps, slack, teams } = await setup();
     const s = await handleInbound(deps, slack("board"));
     expect(s.private).toBe(true);
-    expect(s.text).toContain("<https://github.com/orgs/acme/projects/3|Secret roadmap>");
-    expect(s.text).toContain("draft: Plan &lt;launch&gt;");
+    // Slack gets the interactive board (slack-actions.ts): blocks, with a short text fallback.
+    const blocks = JSON.stringify(s.blocks);
+    expect(blocks).toContain("<https://github.com/orgs/acme/projects/3|Secret roadmap>");
+    expect(blocks).toContain("_draft_ Plan &lt;launch&gt;");
+    expect(s.text).toContain("Secret roadmap");
     const t = await handleInbound(deps, teams("board"));
     expect(t.text).not.toContain("Secret roadmap");
     expect(t.text).not.toContain("Plan");

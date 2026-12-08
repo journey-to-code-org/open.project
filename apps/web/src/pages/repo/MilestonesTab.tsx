@@ -1,3 +1,4 @@
+import { calendarDay, isPastDay } from "../../dates";
 import type { MilestoneInfo } from "@open-project/core";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import * as api from "../../api";
@@ -33,6 +34,7 @@ export function MilestonesTab({ owner, repo, info }: RepoProps) {
   const [error, setError] = useState<string | null>(null);
   const [announce, setAnnounce] = useState<string | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
+  const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<MilestoneInfo | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -65,7 +67,14 @@ export function MilestonesTab({ owner, repo, info }: RepoProps) {
 
   return (
     <div className="milestones-tab">
-      <h2>Milestones</h2>
+      <div className="tab-head">
+        <h2>Milestones</h2>
+        {canWrite && !creating && (
+          <button type="button" className="button primary" onClick={() => setCreating(true)}>
+            New milestone
+          </button>
+        )}
+      </div>
       {!canWrite && (
         <Notice>Milestone changes are turned off for {info.nameWithOwner} by its release configuration. The list is read-only here.</Notice>
       )}
@@ -85,9 +94,21 @@ export function MilestonesTab({ owner, repo, info }: RepoProps) {
         </p>
       )}
       <LiveRegion message={announce} />
-      {canWrite && <MilestoneEditor owner={owner} repo={repo} info={info} milestone={null} onDone={(t) => void done(`Milestone ${t} created`)} />}
+      {canWrite && creating && (
+        <MilestoneEditor
+          owner={owner}
+          repo={repo}
+          info={info}
+          milestone={null}
+          onCancel={() => setCreating(false)}
+          onDone={(t) => {
+            setCreating(false);
+            void done(`Milestone ${t} created`);
+          }}
+        />
+      )}
       {list === null && !error && <p className="muted">Loading milestones…</p>}
-      {list && list.length === 0 && <p className="muted">No milestones here.</p>}
+      {list && list.length === 0 && <p className="muted">{state === "OPEN" ? "No open milestones. A milestone groups issues under a goal with an optional due date." : "No milestones here."}</p>}
       {list && list.length > 0 && (
         <ul className="milestone-list">
           {list.map((m) => {
@@ -114,7 +135,10 @@ export function MilestonesTab({ owner, repo, info }: RepoProps) {
                     <h3 className="milestone-title">
                       {m.title} {m.state === "CLOSED" && <span className="pill">closed</span>}
                     </h3>
-                    <p className="muted">{m.dueOn ? `Due ${dueDateInput(m.dueOn)} (UTC)` : "No due date"}</p>
+                    <p className="muted">
+                      {m.dueOn ? `Due ${calendarDay(m.dueOn)}` : "No due date"}
+                      {m.dueOn && m.state === "OPEN" && isPastDay(m.dueOn) && <span className="pill overdue">Overdue</span>}
+                    </p>
                     {progress ? (
                       <p>
                         <progress max={100} value={progress.percent} aria-label={`${m.title} progress`} /> {progress.text}
@@ -236,11 +260,11 @@ function MilestoneEditor({
         <label htmlFor={ids.title} className="field-label">
           Title
         </label>
-        <input id={ids.title} value={form.title} maxLength={256} required onChange={(e) => set({ title: e.target.value })} />
+        <input id={ids.title} value={form.title} autoFocus={!milestone} maxLength={256} required onChange={(e) => set({ title: e.target.value })} />
       </div>
       <div className="field">
         <label htmlFor={ids.due} className="field-label">
-          Due date (YYYY-MM-DD, optional)
+          Due date (optional)
         </label>
         <input
           id={ids.due}
@@ -251,7 +275,7 @@ function MilestoneEditor({
           onChange={(e) => set({ dueOn: e.target.value })}
         />
         <span id={ids.hint} className="muted small">
-          Saved as midnight UTC on that day. {milestone?.dueOn ? "Clear the field to remove the date." : ""}
+          {milestone?.dueOn ? "Clear the field to remove the date." : ""}
         </span>
       </div>
       <div className="field">

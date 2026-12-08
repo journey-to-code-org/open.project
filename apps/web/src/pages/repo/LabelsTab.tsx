@@ -19,6 +19,7 @@ export function LabelsTab({ owner, repo, info }: RepoProps) {
   const [error, setError] = useState<string | null>(null);
   const [announce, setAnnounce] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<Label | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -49,7 +50,14 @@ export function LabelsTab({ owner, repo, info }: RepoProps) {
 
   return (
     <div className="labels-tab">
-      <h2>Labels</h2>
+      <div className="tab-head">
+        <h2>Labels</h2>
+        {canWrite && !creating && (
+          <button type="button" className="button primary" onClick={() => setCreating(true)}>
+            New label
+          </button>
+        )}
+      </div>
       {!canWrite && <Notice>Label changes are turned off for {info.nameWithOwner} by its release configuration. The list is read-only here.</Notice>}
       {error && (
         <p className="error" role="alert">
@@ -57,7 +65,19 @@ export function LabelsTab({ owner, repo, info }: RepoProps) {
         </p>
       )}
       <LiveRegion message={announce} />
-      {canWrite && <LabelForm owner={owner} repo={repo} info={info} label={null} onDone={(name) => void done(`Label ${name} created`)} />}
+      {canWrite && creating && (
+        <LabelForm
+          owner={owner}
+          repo={repo}
+          info={info}
+          label={null}
+          onCancel={() => setCreating(false)}
+          onDone={(name) => {
+            setCreating(false);
+            void done(`Label ${name} created`);
+          }}
+        />
+      )}
       {list === null && !error && <p className="muted">Loading labels…</p>}
       {list && list.length === 0 && <p className="muted">No labels yet.</p>}
       {list && list.length > 0 && (
@@ -189,11 +209,11 @@ function LabelForm({
           <label htmlFor={ids.name} className="field-label">
             Name
           </label>
-          <input id={ids.name} value={name} maxLength={50} required onChange={(e) => setName(e.target.value)} />
+          <input id={ids.name} value={name} maxLength={50} required autoFocus={!label} onChange={(e) => setName(e.target.value)} />
         </div>
         <div className="field">
           <label htmlFor={ids.color} className="field-label">
-            Colour (six hex digits)
+            Colour
           </label>
           <div className="inline-form">
             <input

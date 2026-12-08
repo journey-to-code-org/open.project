@@ -1,6 +1,7 @@
 // Pure view logic for the planning pages (WP-WEB-PLANNING). No I/O and no React, so it is tested directly.
 // Buckets come from core's iterationBuckets; this module adds the items per lane and the form and window
 // rules. Nothing here stores GitHub data (ADR 0001); every value is derived from the project just read.
+import { dayRange } from "../../dates";
 import { iterationBuckets, itemTitle, type IterationBucket, type Project, type ProjectField, type ProjectItem } from "@open-project/core";
 
 const DAY_MS = 86_400_000;
@@ -220,7 +221,13 @@ export function formatDays(days: number | null): string {
 }
 
 export function formatRange(start: string | null, lastDay: string | null): string {
-  return start && lastDay ? `${start} to ${lastDay}` : "No dates";
+  return start && lastDay ? dayRange(start, lastDay) : "No dates";
+}
+
+/** The number field a sprint most likely totals: one named like an estimate, or the only number field. */
+export function defaultEstimateField(fields: { id: string; name: string }[]): string | null {
+  const named = fields.find((f) => /estimate|points|size|effort/i.test(f.name));
+  return named?.id ?? (fields.length === 1 ? (fields[0]?.id ?? null) : null);
 }
 
 /**

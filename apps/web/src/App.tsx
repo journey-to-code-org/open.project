@@ -1,3 +1,4 @@
+import { clearRecent, readRecent, recordVisit, type Recent } from "./recent";
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from "react";
 import * as api from "./api";
 import { ApiError, REAUTH_EVENT } from "./api/client";
@@ -31,6 +32,11 @@ export function App() {
   const mainRef = useRef<HTMLElement>(null);
   const lastKey = useRef<string | null>(null);
   const key = formatRoute(route);
+  // Remembered so the navigation and the home page can offer the last repository and board again.
+  const [recent, setRecent] = useState<Recent>(() => readRecent());
+  useEffect(() => {
+    setRecent(recordVisit(route));
+  }, [key]);
 
   useEffect(() => {
     clearStartupParams();
@@ -70,7 +76,7 @@ export function App() {
   if (me === "anon") return <SignIn error={signInError ? signInErrorText(signInError) : null} />;
 
   return (
-    <Layout route={route} login={me.login} onSignOut={signOut} mainRef={mainRef}>
+    <Layout route={route} login={me.login} recent={recent} onSignOut={signOut} mainRef={mainRef}>
       {reauth && (
         <div className="banner warn" role="alert">
           Your GitHub sign-in has expired. <a href="/auth/github/login">Sign in again</a> to keep working.
@@ -212,6 +218,7 @@ async function signOut() {
   try {
     await api.logout();
   } finally {
+    clearRecent();
     location.href = "/";
   }
 }

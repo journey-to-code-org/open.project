@@ -147,3 +147,29 @@
 .pj-limit-row { display: grid; grid-template-columns: minmax(8rem, 14rem) 7rem auto; align-items: center; gap: 8px; }
 .pj-limit-row input { width: 100%; box-sizing: border-box; }
 @media (max-width: 520px) { .pj-limit-row { grid-template-columns: 1fr 6rem; } .pj-limit-row .error { grid-column: 1 / -1; } }
+
+/* Usability pass: settings get a section list, buttons keep their own width, tables scroll inside their panel. */
+.pj-settings-layout { display: grid; grid-template-columns: 180px minmax(0, 760px); gap: 24px; align-items: start; }
+.pj-settings-nav { position: sticky; top: 12px; }
+.pj-settings-nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.pj-settings-nav .link { text-decoration: none; color: var(--text); padding: 6px 8px; border-radius: 6px; text-align: left; width: 100%; }
+.pj-settings-nav .link:hover { background: var(--hover); text-decoration: underline; }
+.pj-settings-section { min-width: 0; scroll-margin-top: 12px; }
+.pj-settings-section:focus { outline: none; }
+.pj-panel > .button, .pj-panel > button.button, .pj-panel form > .button { justify-self: start; }
+.pj-panel td .button { white-space: nowrap; }
+@media (max-width: 860px) {
+  .pj-settings-layout { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .pj-settings-nav { position: static; }
+  .pj-settings-nav ul { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 4px; }
+  .pj-settings-nav .link { white-space: nowrap; width: auto; }
+}
+@media (max-width: 700px) {
+  .pj-tabs ul { flex-wrap: nowrap; overflow-x: auto; }
+  .pj-tabs ul a { white-space: nowrap; }
+}
+@media (max-width: 700px) {
+  .pj-tabs ul { min-width: 0; flex: 1 1 100%; }
+}
+.pj-workspace { grid-template-columns: minmax(0, 1fr); }
+.pj-settings { grid-template-columns: minmax(0, 1fr); }

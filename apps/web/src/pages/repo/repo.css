@@ -101,3 +101,21 @@
 .milestone-title { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
 .milestone-form { padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); margin: 12px 0; }
 progress { accent-color: var(--accent); max-width: 100%; vertical-align: middle; }
+
+/* Usability pass: forms line up, cards are compact, tabs stay on one line on a phone. */
+.label-form-fields { align-items: start; }
+.label-form .inline-form { flex-wrap: nowrap; }
+.label-form .inline-form input { flex: 1 1 0; }
+.label-form .inline-form .color-picker { flex: 0 0 48px; }
+.milestone-row p { margin: 0; }
+.milestone-row .row-actions { margin-top: 4px; }
+.pill.overdue { margin-left: 8px; color: var(--err); border-color: var(--err); }
+.updated { white-space: nowrap; }
+@media (max-width: 700px) {
+  .repo-tabs ul { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+  .repo-tab { white-space: nowrap; }
+}
+.filter-bar .inline-form { flex-wrap: nowrap; }
+.filter-bar .inline-form input { flex: 1 1 0; width: 0; min-width: 6rem; }
+.filter-bar .field:has(.inline-form) { flex: 2 1 240px; }
+.filter-bar .button { white-space: nowrap; }

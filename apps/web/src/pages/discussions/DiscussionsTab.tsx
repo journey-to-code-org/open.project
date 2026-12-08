@@ -1,3 +1,4 @@
+import { shortDate } from "../../dates";
 import type { Category, DiscussionSummary } from "@open-project/core";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import * as api from "../../api";
@@ -163,7 +164,7 @@ export function DiscussionsTab({ owner, repo }: { owner: string; repo: string })
                 {d.hasPoll && <span className="pill">Poll</span>}
                 <span className="muted">
                   {d.commentCount === 1 ? "1 comment" : `${d.commentCount} comments`} · {d.author ?? "ghost"} · updated{" "}
-                  <time dateTime={d.updatedAt}>{new Date(d.updatedAt).toLocaleDateString()}</time>
+                  <time dateTime={d.updatedAt}>{shortDate(d.updatedAt)}</time>
                 </span>
               </div>
             </li>

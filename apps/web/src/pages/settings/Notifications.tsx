@@ -1,3 +1,4 @@
+import { shortDate } from "../../dates";
 import { useCallback, useEffect, useId, useState } from "react";
 import * as api from "../../api";
 import type { PushPreferencesView, PushSettings } from "../../api/push";
@@ -141,7 +142,7 @@ export function Notifications({ env = browserPushEnv() }: { env?: PushEnv }) {
                   <span>
                     {d.label}
                     {d.id === thisDevice && <span className="pill">This browser</span>}
-                    <span className="muted small"> · added {new Date(d.createdAt).toLocaleDateString()}</span>
+                    <span className="muted small"> · added {shortDate(d.createdAt)}</span>
                   </span>
                   <button
                     type="button"

@@ -1,5 +1,5 @@
 import type { PullFile, RepoInfo, ReviewThread } from "@open-project/core";
-import { Fragment, useId, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { VisibilityWarning, canConfirmVisibility } from "../../components/VisibilityWarning";
 import { Markdown } from "../../markdown/Markdown";
 import {
@@ -35,8 +35,9 @@ export interface DiffFileProps extends ThreadActions {
 
 /**
  * One changed file: the diff from the REST patch with line numbers, the review threads under the lines
- * they belong to, and a form for an inline comment. The line-number buttons fill that form; they are left
- * out of the tab order because the form itself is the keyboard path.
+ * they belong to, and a form for an inline comment. The form opens when a line number is clicked, which fills
+ * it in, or from the "comment on a line" button under the diff. The line-number buttons are left out of the tab
+ * order because that button and the form are the keyboard path.
  */
 export function DiffFile({ file, viewed, threads, pullUrl, visibility, repository, comment, reply, resolve }: DiffFileProps) {
   const ids = { heading: useId(), side: useId(), line: useId(), body: useId() };
@@ -49,6 +50,13 @@ export function DiffFile({ file, viewed, threads, pullUrl, visibility, repositor
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+  // The comment form stays closed until a line number is clicked (or the button below is), so a long diff is not
+  // a stack of empty forms. `focusBody` asks for focus once the form is on the page.
+  const [formOpen, setFormOpen] = useState(false);
+  const [focusBody, setFocusBody] = useState(0);
+  useEffect(() => {
+    if (focusBody > 0) bodyRef.current?.focus();
+  }, [focusBody]);
   const large = lines.length > LARGE_DIFF_LINES;
   const showDiff = lines.length > 0 && (!large || showLarge);
 
@@ -56,7 +64,8 @@ export function DiffFile({ file, viewed, threads, pullUrl, visibility, repositor
     setSide(nextSide);
     setLineText(String(line));
     setError(null);
-    bodyRef.current?.focus();
+    setFormOpen(true);
+    setFocusBody((n) => n + 1);
   }
 
   async function submit(event: FormEvent) {
@@ -169,7 +178,16 @@ export function DiffFile({ file, viewed, threads, pullUrl, visibility, repositor
         </div>
       )}
 
-      {lines.length > 0 && (
+      {lines.length > 0 && !formOpen && (
+        <p className="diff-comment-hint muted small">
+          Click a line number to comment on that line, or{" "}
+          <button type="button" className="link" onClick={() => setFormOpen(true)}>
+            comment on a line of {file.path}
+          </button>
+          .
+        </p>
+      )}
+      {lines.length > 0 && formOpen && (
         <form className="diff-comment-form" onSubmit={submit}>
           <fieldset className="inline-fields">
             <legend>Comment on a line of {file.path}</legend>
@@ -203,6 +221,9 @@ export function DiffFile({ file, viewed, threads, pullUrl, visibility, repositor
           <div>
             <button type="submit" className="button" disabled={busy || !canConfirmVisibility(visibility)}>
               {busy ? "Adding…" : "Add to review"}
+            </button>{" "}
+            <button type="button" className="button" onClick={() => setFormOpen(false)} disabled={busy}>
+              Cancel
             </button>
           </div>
         </form>

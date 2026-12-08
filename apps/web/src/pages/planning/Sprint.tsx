@@ -8,6 +8,7 @@ import DropdownMenu from "../../zubra/dropdown-menu.zb";
 import ProgressRing from "../../zubra/progress-ring.zb";
 import { IterationSetup } from "./IterationSetup";
 import {
+  defaultEstimateField,
   cardTitle,
   estimateOf,
   formatRange,
@@ -39,7 +40,8 @@ export function Sprint({ projectId }: { projectId: string }) {
   const [project, setProject] = useState<Project | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [wantedIteration, setWantedIteration] = useState<string | null>(null);
-  const [estimateFieldId, setEstimateFieldId] = useState<string>("");
+  // null until the person chooses: the page then starts on the field that looks like an estimate, if there is one.
+  const [estimateFieldId, setEstimateFieldId] = useState<string | null>(null);
   const [showCompleted, setShowCompleted] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [busyItem, setBusyItem] = useState<string | null>(null);
@@ -73,7 +75,7 @@ export function Sprint({ projectId }: { projectId: string }) {
   const iterFields = useMemo(() => (project ? iterationFields(project) : []), [project]);
   const numFields = useMemo(() => (project ? numberFields(project) : []), [project]);
   const iterationFieldId = pickField(iterFields, wantedIteration);
-  const estimateId = numFields.some((f) => f.id === estimateFieldId) ? estimateFieldId : null;
+  const estimateId = estimateFieldId === null ? defaultEstimateField(numFields) : numFields.some((f) => f.id === estimateFieldId) ? estimateFieldId : null;
   const today = todayYmd();
 
   const lanes = useMemo(

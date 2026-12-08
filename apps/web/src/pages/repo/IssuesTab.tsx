@@ -239,10 +239,10 @@ function IssueFilters({
       </div>
       <div className="field">
         <label htmlFor={ids.assignee} className="field-label">
-          Assignee login
+          Assignee
         </label>
         <div className="inline-form">
-          <input id={ids.assignee} value={assignee} maxLength={40} autoComplete="off" spellCheck={false} onChange={(e) => setAssignee(e.target.value)} />
+          <input id={ids.assignee} value={assignee} maxLength={40} placeholder="GitHub login" autoComplete="off" spellCheck={false} onChange={(e) => setAssignee(e.target.value)} />
           <button type="submit" className="button">
             Apply
           </button>

@@ -1,3 +1,4 @@
+import { shortDate } from "../../dates";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "../../api";
 import type { TrackerAccountView, TrackerGithubKind, TrackerLinkView, TrackerProviderName } from "../../api/tracker";
@@ -63,7 +64,7 @@ export function trackerAccountRows(configured: readonly TrackerProviderName[], a
 export function accountStatus(row: TrackerAccountRow): string {
   if (!row.configured) return "Not set up on this server.";
   if (row.linkedAt === null) return `Not linked yet. Create a ticket in ${PROVIDER_LABEL[row.provider]} and follow the link in its comment.`;
-  return `Linked ${new Date(row.linkedAt).toLocaleDateString()}.`;
+  return `Linked ${shortDate(row.linkedAt)}.`;
 }
 
 /** Linked tickets for this project (ADR 0012). Anyone who can read the project sees them; only the creator can remove one. */
@@ -147,7 +148,7 @@ export function TrackerLinks({ owner, number }: { owner: string; number: number 
                     <td>{kindLabel(link.githubKind)}</td>
                     <td>{repositoryLabel(link)}</td>
                     <td>{syncNote(link)}</td>
-                    <td>{new Date(link.createdAt).toLocaleDateString()}</td>
+                    <td>{shortDate(link.createdAt)}</td>
                     <td>
                       {link.canRemove && (
                         <button type="button" className="button" aria-label={`Remove link to ${link.externalKey}`} onClick={() => setRemoving(link)}>

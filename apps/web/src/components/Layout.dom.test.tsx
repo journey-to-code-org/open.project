@@ -34,3 +34,50 @@ describe("Layout navigation", () => {
     expect(current).toEqual([expected]);
   });
 });
+
+describe("Layout navigation memory", () => {
+  const hrefs = () => Object.fromEntries([...screen.getAllByRole("navigation")[0]!.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]));
+  const recent = { owner: "acme", repo: { owner: "acme", repo: "app" }, project: { owner: "acme", number: 3 }, places: [] };
+
+  it("sends every item home when nothing was visited yet", () => {
+    render(
+      <Layout route={{ name: "home" }} login="octocat" onSignOut={() => {}} mainRef={createRef()}>
+        <p>page</p>
+      </Layout>,
+    );
+    expect(hrefs()).toMatchObject({ Projects: "#/", Repos: "#/", "Pull requests": "#/", Planning: "#/" });
+  });
+
+  it("goes back to the last repository and board from a page that has none of its own", () => {
+    render(
+      <Layout route={{ name: "settings" }} login="octocat" recent={recent} onSignOut={() => {}} mainRef={createRef()}>
+        <p>page</p>
+      </Layout>,
+    );
+    expect(hrefs()).toMatchObject({
+      Projects: "#/orgs/acme",
+      Repos: "#/repos/acme/app/overview",
+      "Pull requests": "#/repos/acme/app/pulls",
+      Discussions: "#/repos/acme/app/discussions",
+      Planning: "#/projects/acme/3/sprint",
+    });
+  });
+
+  it("keeps to the page's own owner: another owner's remembered repository is not offered", () => {
+    render(
+      <Layout route={{ name: "owner", owner: "other" }} login="octocat" recent={recent} onSignOut={() => {}} mainRef={createRef()}>
+        <p>page</p>
+      </Layout>,
+    );
+    expect(hrefs()).toMatchObject({ Projects: "#/orgs/other", Repos: "#/orgs/other", "Pull requests": "#/orgs/other", Planning: "#/orgs/other" });
+  });
+
+  it("fills in the same owner's last board on a repository page", () => {
+    render(
+      <Layout route={{ name: "repo", owner: "acme", repo: "docs", tab: "issues" }} login="octocat" recent={recent} onSignOut={() => {}} mainRef={createRef()}>
+        <p>page</p>
+      </Layout>,
+    );
+    expect(hrefs()).toMatchObject({ Repos: "#/repos/acme/docs/overview", Planning: "#/projects/acme/3/sprint" });
+  });
+});

@@ -1,3 +1,4 @@
+import { shortDate } from "../../dates";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -116,6 +117,6 @@ describe("accountStatus", () => {
 
   it("shows the date a configured tracker was linked", () => {
     const linkedAt = 1700000000000;
-    expect(accountStatus({ provider: "jira", configured: true, linkedAt })).toBe(`Linked ${new Date(linkedAt).toLocaleDateString()}.`);
+    expect(accountStatus({ provider: "jira", configured: true, linkedAt })).toBe(`Linked ${shortDate(linkedAt)}.`);
   });
 });

@@ -347,6 +347,10 @@ Each item is a live check. None of them is claimed as done.
       server refuses.
 - [ ] **LV23.** A published release reaches a sandbox Discord channel once (D45). Check that GitHub sends `published`
       for both releases and pre-releases.
+- [ ] **LV24.** The installable app on the deployed site (docs/install-the-app.md): install it from Chrome on a desktop
+      and from Safari on an iPhone, sign in with GitHub from the installed app, and check that the sign-in comes back
+      into the app window. Deploy a change and check the installed app shows it on the next load. Checked so far only
+      against `vite preview` in headless Chrome (installable, offline page, nothing from `/api` cached).
 
 Tracker and owner-notice checks are listed in ADR 0012, under "Live verification", and in
 `docs/design/roadmap-completion.md`, section 11.2 (LV15 to LV20). None of them is claimed as passed.

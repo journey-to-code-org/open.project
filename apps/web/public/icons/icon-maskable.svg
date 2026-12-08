@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- open.project: GitHub in the middle, the places it syncs around it (the sign-in page's hub). -->
+  <rect width="512" height="512" fill="#2f6f4f"/>
+  <g transform="translate(256 256) scale(0.78) translate(-256 -256)"><circle cx="256" cy="256" r="118" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="14" stroke-dasharray="20 22"/>
+  <circle cx="256" cy="256" r="62" fill="#ffffff"/>
+  <g fill="#ffffff">
+    <circle cx="256" cy="138" r="26"/>
+    <circle cx="358.2" cy="197" r="26"/>
+    <circle cx="358.2" cy="315" r="26"/>
+    <circle cx="256" cy="374" r="26"/>
+    <circle cx="153.8" cy="315" r="26"/>
+    <circle cx="153.8" cy="197" r="26"/>
+  </g>
+</g>
+</svg>

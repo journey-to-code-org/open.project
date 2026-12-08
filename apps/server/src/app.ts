@@ -44,6 +44,19 @@ export interface AppDeps {
   slackSigningSecret?: string | null;
   /** Options for the inbound chat routes, for tests (a cipher, a fetch, shorter deadlines). */
   chatInbound?: Partial<Pick<ChatInboundOptions, "cipher" | "fetchFn" | "nowSec" | "deadlines">>;
+  /** The built web app's folder (default apps/web/dist). Tests point it at a folder of their own. */
+  webDist?: string;
+}
+
+/**
+ * Cache headers for the web app's files. The service worker and the manifest are checked on every load, so a
+ * deploy reaches installed apps at once; Vite's /assets/ names carry a content hash, so they never change and can be
+ * cached for a year. Everything else (index.html, the offline page, icons) is revalidated.
+ */
+export function webCacheControl(path: string): string {
+  const file = path.replace(/\\/g, "/");
+  if (file.includes("/assets/")) return "public, max-age=31536000, immutable";
+  return "no-cache";
 }
 
 export { CONTENT_SECURITY_POLICY };
@@ -133,9 +146,17 @@ export async function buildApp(deps: AppDeps) {
   });
 
   // In production the server also serves the built web app.
-  const webDist = fileURLToPath(new URL("../../web/dist/", import.meta.url));
+  const webDist = deps.webDist ?? fileURLToPath(new URL("../../web/dist/", import.meta.url));
   if (existsSync(webDist)) {
-    await app.register(fastifyStatic, { root: webDist, wildcard: false });
+    await app.register(fastifyStatic, {
+      root: webDist,
+      wildcard: false,
+      cacheControl: false,
+      setHeaders: (res, path) => {
+        res.header("cache-control", webCacheControl(path));
+        if (path.endsWith(".webmanifest")) res.header("content-type", "application/manifest+json; charset=utf-8");
+      },
+    });
     app.setNotFoundHandler((req, reply) =>
       req.method === "GET" && !req.url.startsWith("/api/") ? reply.sendFile("index.html") : reply.code(404).send({ error: "Not found" }),
     );

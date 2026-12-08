@@ -1402,7 +1402,7 @@ Payload fields used by normalize.ts (JobEvent): node_id of the changed object, p
 
 Each decision gives the choice, the reason in one line, and the cost of reversal.
 
-- D1. HQ's internal tasks are not linked to GitHub. open.project works on potomac-hq's GitHub: issues, PRs, CI, releases, deploy status and boards. Reason: conventions.md:65 says an unmade decision is asked, and ADR 0007 and 0021 keep tasks in HQ. Reversal: a new work package and an ADR.
+- D1. HQ's internal tasks are not linked to GitHub. open.project works on potomac-hq's GitHub: issues, PRs, CI, releases, deploy status and boards. Reason: conventions.md:65 says an unmade decision is asked, and ADR 0007 and 0021 keep tasks in HQ. Confirmed by the owner on 2026-12-07. Reversal: a new work package and an ADR; the likely shape is HQ as a tracker adapter beside Jira and Linear (ADR 0012), syncing status and comments both ways.
 - D2. Release behaviour for a repository comes from REPO_GATES configuration, not from names in code. Reason: keeps the app general and puts potomac names only in the environment. Reversal: none needed.
 - D3. Release PRs (staging into main) can be opened from the app. Merging needs a typed version confirmation and is never automated. Reason: production deploys need human approval. Reversal: remove the merge route.
 - D4. Contents is requested as Read and write, for merges and changelog PRs. Reason: GitHub's REST table requires Contents write for merge and for creating refs and commits. Reversal: drop the merge and changelog PR features and merge in GitHub's UI instead.
@@ -1539,7 +1539,7 @@ WP-WEB-PROJECTS, WP-WEB-REPO, WP-WEB-PULLS, WP-WEB-DISCUSSIONS, WP-WEB-PLANNING,
 | Engineering: rate budgeting per installation | WP-CORE budget.ts, WP-PLATFORM wiring | built; single replica (D11) |
 | potomac-hq: PR queue for staging, CI status, merge gates, release view, release PR, changelog PR, deploy status, approve and request changes | WP-WEB-PULLS, WP-CORE (PullGateway, gates.ts, releases.ts, changelog.ts, repos deployments and branchChecks) | built; reads live-verify on potomac-hq; writes only after owner approval |
 | potomac-hq: Discussions, milestones and labels decisions | D23, D24 | decided, not built as a choice |
-| potomac-hq: HQ tasks link | D1 | not built; needs an owner decision |
+| potomac-hq: HQ tasks link | D1 | not built, by decision (confirmed 2026-12-07) |
 | 1 Projects: PR labels and milestones; iteration configuration updates | D46, D47 | deferred with reasons (R, critic 3 items 55 and 56) |
 | Engineering: release notices to Discord | D45 | deferred (R, critic 3 item 53) |
 | Engineering: release preparation | D35 | not owned; stays a local step (R, critic 3 item 33) |
@@ -1578,7 +1578,7 @@ A package is done when: every test named in its section 3 entry exists and passe
 ### 11.4 Decisions needed from the owner before Wave 1
 
 1. D4 and D5: whether Contents read and write and Deployments read are granted to the App (section 7.1).
-2. D1: confirm that HQ tasks stay out of GitHub.
+2. D1: confirm that HQ tasks stay out of GitHub. Confirmed 2026-12-07.
 3. D23: confirm that Discussions stay disabled on potomac-hq.
 4. D18: confirm that chat is outbound only in this round.
 5. D21: confirm that field option editing is deferred.

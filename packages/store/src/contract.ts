@@ -1130,6 +1130,19 @@ export function runStoreContract(label: string, open: () => Promise<StoreHandle>
       });
     });
 
+    describe("hasDiscordLink (the setup checklist)", () => {
+      it("is true once a Discord account is linked to the GitHub account, and false again after unlinking", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        expect(await s.hasDiscordLink(7)).toBe(false);
+        await s.linkDiscord("d1", 7);
+        expect(await s.hasDiscordLink(7)).toBe(true);
+        expect(await s.hasDiscordLink(8)).toBe(false);
+        await s.unlinkDiscord("d1");
+        expect(await s.hasDiscordLink(7)).toBe(false);
+      });
+    });
+
     describe("push devices and preferences (migration 014, ADR 0015)", () => {
       const keys = { p256dh: "BPk", auth: "au" };
 

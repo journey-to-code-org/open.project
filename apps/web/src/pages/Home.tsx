@@ -2,6 +2,7 @@ import type { ProjectSummary } from "@open-project/core";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import * as api from "../api";
 import { formatRoute, parseRoute } from "../router";
+import { setupSteps } from "./settings/setup-steps";
 
 /** Home (no owner) and the owner page, which lists an owner's projects and can create one. */
 export function Home({ owner }: { owner: string | null }) {
@@ -14,11 +15,39 @@ function HomeIntro() {
     <section className="home">
       <h1>open.project</h1>
       <p className="lede">Plan GitHub Projects boards from one place. Every change reads and writes GitHub as you.</p>
+      <SetupNudge />
       <div className="home-forms">
         <OpenOwnerForm />
         <OpenRepoForm />
       </div>
     </section>
+  );
+}
+
+/** "Finish setting up: 2 of 5 done", linking to Your settings, until every step is done. Silent if the check fails. */
+export function SetupNudge() {
+  const [left, setLeft] = useState<{ done: number; total: number } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const standalone = typeof matchMedia === "function" && matchMedia("(display-mode: standalone)").matches;
+    api.setupStatus().then(
+      (s) => {
+        if (!alive) return;
+        const steps = setupSteps(s, standalone);
+        const done = steps.filter((x) => x.done).length;
+        setLeft(done < steps.length ? { done, total: steps.length } : null);
+      },
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!left) return null;
+  return (
+    <p className="banner setup-nudge">
+      Finish setting up open.project: {left.done} of {left.total} done. <a href={formatRoute({ name: "settings" })}>Continue in Your settings</a>
+    </p>
   );
 }
 

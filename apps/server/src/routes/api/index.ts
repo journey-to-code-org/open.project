@@ -5,6 +5,7 @@ import { requireUser } from "../auth";
 import { automationRoutes } from "./automation";
 import { columnLimitRoutes } from "./column-limits";
 import { pushRoutes } from "./push";
+import { setupRoutes, type SetupFeatures } from "./setup";
 import type { PushRuntime } from "../../push";
 import { calendarRoutes } from "./calendar";
 import { chatRoutes } from "./chat";
@@ -36,7 +37,10 @@ const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  * Hooks and the error handler are set before the plugins load, so every plugin inherits them.
  * Order per request: sign-in (401), content type (415), per-user limit (429), then schema validation (400).
  */
-export async function apiRoutes(app: FastifyInstance, opts: ApiOptions & { tracker?: TrackerRuntime | null; publicUrl: string; push?: PushRuntime | null }) {
+export async function apiRoutes(
+  app: FastifyInstance,
+  opts: ApiOptions & { tracker?: TrackerRuntime | null; publicUrl: string; push?: PushRuntime | null; features?: SetupFeatures },
+) {
   const mutations = new UserRateLimiter({ limitPerMinute: opts.limits?.mutationsPerMinute ?? MUTATIONS_PER_MINUTE });
   const reads = new UserRateLimiter({ limitPerMinute: opts.limits?.readsPerMinute ?? READS_PER_MINUTE });
 
@@ -72,6 +76,7 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions & { track
   await app.register(automationRoutes, opts);
   await app.register(columnLimitRoutes, opts);
   await app.register(pushRoutes, opts);
+  await app.register(setupRoutes, opts);
   await app.register(trackerRoutes, opts);
   await app.register(calendarRoutes, opts);
 }

@@ -2,6 +2,7 @@
 // createActingGateways is for interface actions (the signed-in person's token). createReadGateways is for
 // background work (an installation token): every GraphQL document passes guardReadOnly, and REST is absent.
 import { AccessGateway } from "./access";
+import { AccountGateway } from "./account";
 import { DiscussionGateway } from "./discussions";
 import { ProjectGateway } from "./gateway";
 import { guardReadOnly, mapGraphQLErrors } from "./graphql";
@@ -40,6 +41,7 @@ export type IssueReads = Pick<IssueGateway, "list" | "get" | "getByNodeId" | "co
 export type PullReads = Pick<PullGateway, "list" | "get" | "getByNodeId" | "files" | "findOpen" | "itemsFor">;
 export type AccessReads = Pick<AccessGateway, "repositoryPermission" | "canReadRepository">;
 export type NotificationReads = Pick<NotificationGateway, "subject">;
+export type AccountReads = Pick<AccountGateway, "viewerAccounts">;
 
 export interface ReadGateways {
   projects: ProjectReads;
@@ -50,6 +52,8 @@ export interface ReadGateways {
   access: AccessReads;
   /** What a notification is about, read as its recipient (ADR 0015). */
   notifications: NotificationReads;
+  /** The caller's own account and organizations (the setup checklist). */
+  account: AccountReads;
 }
 
 /** Acting gateways are bound to one user's token and carry the write methods and REST. */
@@ -77,6 +81,7 @@ export function createActingGateways(deps: { gql: GraphQLFn; rest: RestFn }): Ac
     discussions: new DiscussionGateway(gql),
     access: new AccessGateway(gql),
     notifications: new NotificationGateway(gql),
+    account: new AccountGateway(gql),
     rest: deps.rest,
   };
 }
@@ -92,5 +97,6 @@ export function createReadGateways(gql: GraphQLFn): ReadGateways {
     discussions: new DiscussionGateway(guarded),
     access: new AccessGateway(guarded),
     notifications: new NotificationGateway(guarded),
+    account: new AccountGateway(guarded),
   };
 }

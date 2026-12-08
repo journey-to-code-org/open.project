@@ -56,13 +56,15 @@ not at all. Setting one variable of it without the rest stops the server at boot
 | | `TOKEN_ENCRYPTION_KEY_PREVIOUS` | optional | The previous key, during rotation (see "Secret rotation"). |
 | GitHub App | `GITHUB_APP_ID`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET` | required | The App's identity, its sign-in client and its webhook secret. |
 | | `GITHUB_APP_PRIVATE_KEY_PATH` or `GITHUB_APP_PRIVATE_KEY` | one is required | The App's private key. The path wins when both are set. |
+| | `GITHUB_APP_SLUG` | optional | The App's name as in `https://github.com/apps/<slug>`. The setup checklist (Your settings) links to its install page with it; without it, the step explains but has no link. |
 | Store | `DATABASE_URL` | required in production | Postgres for sessions, the outbox, tracker links and link codes. Without it the in-memory store is used, which forgets everything on restart. |
 | Workers | `RECONCILE_INTERVAL_HOURS` | optional, default `6` | How often the reconcile task runs (see "Reconciliation"). |
 | | `DELIVERY_RETENTION_DAYS` | optional, default `14` | How long webhook deliveries are kept (see "Retention"). |
 | | `OUTBOX_MAX_ATTEMPTS` | optional, default `8` | Failures before an outbox job is dead. |
 | Release gates | `REPO_GATES` | optional | One JSON entry for each repository that uses release features (ADR 0008). A malformed value stops the server at boot. |
 | Discord | `DISCORD_TOKEN`, `DISCORD_APPLICATION_ID` | optional. The application id is required when the token is set. | Starts the Discord bot. |
-| Slack commands | `SLACK_SIGNING_SECRET` | optional | Turns on the `/openproject` slash command (ADR 0013). Without it `/chat/slack/commands` answers 404. See `docs/chat-commands.md`. |
+| Slack commands | `SLACK_SIGNING_SECRET` | optional | Turns on the `/openproject` slash command and its board buttons (ADR 0013). Without it `/chat/slack/commands` and `/chat/slack/interactions` answer 404. See `docs/chat-commands.md`. |
+| Push notifications | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | all three, or none | Personal push notifications (ADR 0015). See `docs/push-notifications.md`. |
 | Jira | `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `JIRA_WEBHOOK_SECRET` | all four, or none | The Jira adapter. `JIRA_ACCOUNT_ID` is optional. See `docs/tracker-setup.md`. |
 | Linear | `LINEAR_API_KEY`, `LINEAR_WEBHOOK_SECRET` | both, or none | The Linear adapter. See `docs/tracker-setup.md`. |
 | Jira sign-in | `ATLASSIAN_CLIENT_ID`, `ATLASSIAN_CLIENT_SECRET` | both, or none | Linking Jira accounts. See `docs/tracker-setup.md`. |
@@ -353,6 +355,10 @@ Each item is a live check. None of them is claimed as done.
       and from Safari on an iPhone, sign in with GitHub from the installed app, and check that the sign-in comes back
       into the app window. Deploy a change and check the installed app shows it on the next load. Checked so far only
       against `vite preview` in headless Chrome (installable, offline page, nothing from `/api` cached).
+- [ ] **LV27.** The setup checklist (Your settings) on the deployed site, as someone new: it lists your account and
+      organizations with the App installed or not, the install link opens the App's install page (`GITHUB_APP_SLUG`),
+      and each step turns done after linking Discord (`/link`), a chat account, a tracker and notifications. Check
+      `viewer.organizations` lists organizations that restrict third-party access too, or say which it leaves out.
 - [ ] **LV26.** Slack buttons in a sandbox workspace (docs/chat-commands.md): with Interactivity pointed at
       `/chat/slack/interactions`, send `/openproject board`, move a card with **Move to…** and check the Status changes on
       GitHub as the clicking person and the board is replaced; press **Refresh**; click as an unlinked Slack user and

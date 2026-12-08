@@ -419,6 +419,10 @@ export class PostgresStore implements Store {
       [discordUserId, githubId],
     );
   }
+  async hasDiscordLink(githubId: number): Promise<boolean> {
+    const r = await this.pool.query("SELECT 1 FROM discord_links WHERE github_id = $1 LIMIT 1", [githubId]);
+    return (r.rowCount ?? 0) > 0;
+  }
   async githubIdForDiscord(discordUserId: string) {
     const r = await this.pool.query("SELECT github_id FROM discord_links WHERE discord_user_id = $1", [discordUserId]);
     return r.rows[0] ? Number(r.rows[0].github_id) : null;

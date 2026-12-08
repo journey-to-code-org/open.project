@@ -296,6 +296,9 @@ export class MemoryStore implements Store {
   async linkDiscord(discordUserId: string, githubId: number) {
     this.discordLinks.set(discordUserId, githubId);
   }
+  async hasDiscordLink(githubId: number): Promise<boolean> {
+    return [...this.discordLinks.values()].includes(githubId);
+  }
   async githubIdForDiscord(discordUserId: string) {
     return this.discordLinks.get(discordUserId) ?? null;
   }

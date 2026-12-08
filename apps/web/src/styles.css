@@ -263,3 +263,4 @@ input:disabled, select:disabled { opacity: 0.6; }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+.setup-nudge { border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); border-radius: 8px; padding: 10px 14px; }

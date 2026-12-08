@@ -81,7 +81,7 @@ export function Notifications({ env = browserPushEnv() }: { env?: PushEnv }) {
     });
 
   return (
-    <section className="pj-panel" aria-labelledby={headingId}>
+    <section className="pj-panel" id="settings-notifications" aria-labelledby={headingId}>
       <h2 id={headingId}>Notifications</h2>
       <p className="muted">
         Get a notification on this device when you're asked to review, assigned, or mentioned. For a private repository it shows the repository and number,

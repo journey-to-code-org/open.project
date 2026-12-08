@@ -9,6 +9,7 @@ import type { TrackerRuntime } from "@open-project/tracker";
 import Fastify, { type RouteOptions } from "fastify";
 import { CONTENT_SECURITY_POLICY } from "./csp";
 import type { PushRuntime } from "./push";
+import type { SetupFeatures } from "./routes/api/setup";
 import { loggerOptions } from "./logging";
 import type { LiveFeed } from "./live-feed";
 import type { GitHubPort } from "./ports";
@@ -49,6 +50,8 @@ export interface AppDeps {
   webDist?: string;
   /** Personal push notifications (ADR 0015). Absent or null: push is off, and the push routes say so. */
   push?: PushRuntime | null;
+  /** What this server has set up, for the setup checklist. Absent: nothing optional is reported as set up. */
+  features?: SetupFeatures;
 }
 
 /**
@@ -147,6 +150,7 @@ export async function buildApp(deps: AppDeps) {
     tracker: deps.tracker ?? null,
     publicUrl: deps.publicUrl,
     push: deps.push ?? null,
+    ...(deps.features ? { features: deps.features } : {}),
   });
 
   // In production the server also serves the built web app.

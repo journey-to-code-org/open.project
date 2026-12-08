@@ -1,3 +1,6 @@
+import { ChatCommands } from "../project/ChatCommands";
+import { TrackerAccounts } from "../project/TrackerLinks";
+import { GetSetUp } from "./GetSetUp";
 import { Notifications } from "./Notifications";
 import "../project/project.css";
 import "./settings.css";
@@ -9,7 +12,10 @@ export function SettingsPage() {
       <h1 className="page-title" tabIndex={-1}>
         Your settings
       </h1>
+      <GetSetUp />
       <Notifications />
+      <ChatCommands />
+      <TrackerAccounts />
     </section>
   );
 }

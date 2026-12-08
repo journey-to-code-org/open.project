@@ -431,6 +431,8 @@ export interface Store {
   peekLinkCode(code: string): Promise<string | null>;
   linkDiscord(discordUserId: string, githubId: number): Promise<void>;
   githubIdForDiscord(discordUserId: string): Promise<number | null>;
+  /** Whether any Discord account is linked to this GitHub account (the setup checklist). */
+  hasDiscordLink(githubId: number): Promise<boolean>;
 
   // Discord channel ↔ GitHub project
   setChannelProject(mapping: ChannelMapping): Promise<void>;

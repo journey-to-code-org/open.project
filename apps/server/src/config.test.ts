@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadConfig, pushConfig } from "./config";
+import { appSlug, loadConfig, pushConfig } from "./config";
 
 const base = {
   SESSION_SECRET: "s".repeat(32),
@@ -308,5 +308,14 @@ describe("pushConfig (ADR 0015)", () => {
     expect(() => pushConfig({ ...keys, VAPID_PUBLIC_KEY: "short" })).toThrow(/VAPID_PUBLIC_KEY/);
     expect(() => pushConfig({ ...keys, VAPID_PRIVATE_KEY: "k".repeat(44) })).toThrow(/VAPID_PRIVATE_KEY/);
     expect(() => pushConfig({ ...keys, VAPID_SUBJECT: "http://op.example" })).toThrow(/VAPID_SUBJECT/);
+  });
+});
+
+describe("appSlug (setup checklist)", () => {
+  it("is optional, and must look like a GitHub App's URL name", () => {
+    expect(appSlug(undefined)).toBeNull();
+    expect(appSlug(" open-project ")).toBe("open-project");
+    expect(() => appSlug("Open Project")).toThrow(/GITHUB_APP_SLUG/);
+    expect(() => appSlug("-bad")).toThrow(/GITHUB_APP_SLUG/);
   });
 });

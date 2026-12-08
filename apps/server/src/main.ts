@@ -215,6 +215,18 @@ const app = await buildApp({
   oauth: config.tracker.oauth,
   slackSigningSecret: config.slackSigningSecret,
   push,
+  features: {
+    discord: discord !== null,
+    slack: config.slackSigningSecret !== null,
+    // A tracker is linkable when people can link to it: Jira and Linear by signing in, the bridge by a code.
+    trackers: [
+      ...(config.tracker.jira && config.tracker.oauth.jira ? (["jira"] as const) : []),
+      ...(config.tracker.linear && config.tracker.oauth.linear ? (["linear"] as const) : []),
+      ...(config.tracker.bridge ? (["bridge"] as const) : []),
+    ],
+    push: push !== null,
+    appInstallUrl: config.github.appSlug ? `https://github.com/apps/${config.github.appSlug}/installations/new` : null,
+  },
 });
 await app.listen({ port: config.port, host: "0.0.0.0" });
 

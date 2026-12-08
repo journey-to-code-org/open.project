@@ -98,7 +98,7 @@ Engineering:
 
 Not built:
 
-- Linking HQ's internal tasks to GitHub: needs an owner decision (D1).
+- Linking HQ's internal tasks to GitHub: not built, by the owner's decision (D1, confirmed 2026-12-07). HQ tasks stay in HQ.
 - Release preparation (`npm version`): not owned by the app; stays a local step (D35).
 - A browser pass for keyboard order, colour contrast at 360 px and screen-reader output: the DOM and axe checks run in `npm test`, but jsdom has no layout, so these stay manual (D44, LV11).
 

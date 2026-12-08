@@ -20,6 +20,10 @@ import type {
   Store,
   TeamsEndpoint,
   ColumnLimit,
+  PushCategory,
+  PushDevice,
+  PushPreferences,
+  PushTarget,
   TrackerAccount,
   TrackerCategory,
   TrackerLink,
@@ -27,7 +31,7 @@ import type {
   TrackerProvider,
   UserRecord,
 } from "./types";
-import { CalendarFeedLimitError } from "./types";
+import { CalendarFeedLimitError, MAX_PUSH_DEVICES } from "./types";
 
 const DAY_MS = 86_400_000;
 /** How long a pending tracker creation waits for its creator to link an account (ADR 0012). */
@@ -261,6 +265,86 @@ export class PostgresStore implements Store {
     const row = r.rows[0];
     return row ? { platform, workspaceId, channelId, projectNodeId: row.project_node_id as string, owner: row.owner_login as string, linkedBy: Number(row.linked_by) } : null;
   }
+  async addPushDevice(input: { githubId: number; endpoint: string; keys: { p256dh: string; auth: string }; label: string }): Promise<PushDevice> {
+    const endpointHash = hashSecret(input.endpoint);
+    const sealed = this.cipher.seal(JSON.stringify({ endpoint: input.endpoint, keys: { p256dh: input.keys.p256dh, auth: input.keys.auth } }));
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      // Serialises registrations per person, so the cap below holds when two arrive at once.
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('push_devices'), $1::int)", [input.githubId % 2147483647]);
+      const r = await client.query(
+        `INSERT INTO push_devices (id, github_id, endpoint_hash, subscription_sealed, label) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (endpoint_hash) DO UPDATE SET github_id = EXCLUDED.github_id, subscription_sealed = EXCLUDED.subscription_sealed, label = EXCLUDED.label
+         RETURNING id, github_id, label, created_at, last_sent_at`,
+        [randomId(18), input.githubId, endpointHash, sealed, input.label],
+      );
+      await client.query(
+        `DELETE FROM push_devices WHERE id IN (
+           SELECT id FROM push_devices WHERE github_id = $1 AND id <> $2 ORDER BY created_at DESC, id DESC OFFSET $3)`,
+        [input.githubId, r.rows[0].id, MAX_PUSH_DEVICES - 1],
+      );
+      await client.query("COMMIT");
+      return rowToPushDevice(r.rows[0]);
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+  async pushDevices(githubId: number): Promise<PushDevice[]> {
+    const r = await this.pool.query("SELECT id, github_id, label, created_at, last_sent_at FROM push_devices WHERE github_id = $1 ORDER BY created_at, id", [githubId]);
+    return r.rows.map(rowToPushDevice);
+  }
+  async pushTargets(githubId: number): Promise<PushTarget[]> {
+    const r = await this.pool.query(
+      "SELECT id, github_id, label, created_at, last_sent_at, subscription_sealed FROM push_devices WHERE github_id = $1 ORDER BY created_at, id",
+      [githubId],
+    );
+    return r.rows.map((row) => {
+      const sub = JSON.parse(this.cipher.open(row.subscription_sealed)) as { endpoint: string; keys: { p256dh: string; auth: string } };
+      return { ...rowToPushDevice(row), endpoint: sub.endpoint, keys: sub.keys };
+    });
+  }
+  async removePushDevice(githubId: number | null, id: string): Promise<boolean> {
+    const r =
+      githubId === null
+        ? await this.pool.query("DELETE FROM push_devices WHERE id = $1", [id])
+        : await this.pool.query("DELETE FROM push_devices WHERE id = $1 AND github_id = $2", [id, githubId]);
+    return r.rowCount === 1;
+  }
+  async markPushSent(id: string, at: number): Promise<void> {
+    await this.pool.query("UPDATE push_devices SET last_sent_at = $2 WHERE id = $1", [id, new Date(at)]);
+  }
+  async pushPreferences(githubId: number): Promise<PushPreferences> {
+    const r = await this.pool.query("SELECT review_requested, assigned, mentioned FROM push_preferences WHERE github_id = $1", [githubId]);
+    const row = r.rows[0];
+    return row ? { reviewRequested: row.review_requested, assigned: row.assigned, mentioned: row.mentioned } : { reviewRequested: true, assigned: true, mentioned: true };
+  }
+  async setPushPreferences(githubId: number, p: PushPreferences): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO push_preferences (github_id, review_requested, assigned, mentioned) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (github_id) DO UPDATE SET review_requested = EXCLUDED.review_requested, assigned = EXCLUDED.assigned, mentioned = EXCLUDED.mentioned`,
+      [githubId, p.reviewRequested, p.assigned, p.mentioned],
+    );
+  }
+  async pushRecipients(githubIds: number[], category: PushCategory): Promise<number[]> {
+    if (githubIds.length === 0) return [];
+    const column = category === "review_requested" ? "review_requested" : category === "assigned" ? "assigned" : "mentioned";
+    const r = await this.pool.query(
+      `SELECT DISTINCT d.github_id FROM push_devices d LEFT JOIN push_preferences p ON p.github_id = d.github_id
+       WHERE d.github_id = ANY($1::bigint[]) AND COALESCE(p.${column}, true) ORDER BY d.github_id`,
+      [githubIds],
+    );
+    return r.rows.map((row) => Number(row.github_id));
+  }
+  async githubIdsForLogins(logins: string[]): Promise<number[]> {
+    if (logins.length === 0) return [];
+    const r = await this.pool.query("SELECT github_id FROM github_users WHERE lower(login) = ANY($1::text[]) ORDER BY github_id", [logins.map((l) => l.toLowerCase())]);
+    return r.rows.map((row) => Number(row.github_id));
+  }
+
   async columnLimits(projectNodeId: string): Promise<ColumnLimit[]> {
     const r = await this.pool.query(
       "SELECT project_node_id, field_id, option_id, wip_limit, set_by FROM project_column_limits WHERE project_node_id = $1 ORDER BY field_id, option_id",
@@ -1094,5 +1178,15 @@ function rowToTeamsEndpoint(row: Record<string, unknown>): TeamsEndpoint {
     secretSealed: (row.secret_sealed as string | null) ?? null,
     createdBy: Number(row.created_by),
     createdAt: new Date(row.created_at as string).getTime(),
+  };
+}
+
+function rowToPushDevice(row: { id: string; github_id: string | number; label: string; created_at: Date; last_sent_at: Date | null }): PushDevice {
+  return {
+    id: row.id,
+    githubId: Number(row.github_id),
+    label: row.label,
+    createdAt: row.created_at.getTime(),
+    lastSentAt: row.last_sent_at ? row.last_sent_at.getTime() : null,
   };
 }

@@ -6,6 +6,7 @@ import { DiscussionGateway } from "./discussions";
 import { ProjectGateway } from "./gateway";
 import { guardReadOnly, mapGraphQLErrors } from "./graphql";
 import { IssueGateway } from "./issues";
+import { NotificationGateway } from "./notifications";
 import { PullGateway } from "./pulls";
 import { RepoGateway } from "./repos";
 import type { RestFn } from "./rest";
@@ -38,6 +39,7 @@ export type RepoReads = Pick<
 export type IssueReads = Pick<IssueGateway, "list" | "get" | "getByNodeId" | "comments">;
 export type PullReads = Pick<PullGateway, "list" | "get" | "getByNodeId" | "files" | "findOpen" | "itemsFor">;
 export type AccessReads = Pick<AccessGateway, "repositoryPermission" | "canReadRepository">;
+export type NotificationReads = Pick<NotificationGateway, "subject">;
 
 export interface ReadGateways {
   projects: ProjectReads;
@@ -46,6 +48,8 @@ export interface ReadGateways {
   pulls: PullReads;
   discussions: DiscussionReads;
   access: AccessReads;
+  /** What a notification is about, read as its recipient (ADR 0015). */
+  notifications: NotificationReads;
 }
 
 /** Acting gateways are bound to one user's token and carry the write methods and REST. */
@@ -72,6 +76,7 @@ export function createActingGateways(deps: { gql: GraphQLFn; rest: RestFn }): Ac
     pulls: new PullGateway(gql, deps.rest),
     discussions: new DiscussionGateway(gql),
     access: new AccessGateway(gql),
+    notifications: new NotificationGateway(gql),
     rest: deps.rest,
   };
 }
@@ -86,5 +91,6 @@ export function createReadGateways(gql: GraphQLFn): ReadGateways {
     pulls: new PullGateway(guarded),
     discussions: new DiscussionGateway(guarded),
     access: new AccessGateway(guarded),
+    notifications: new NotificationGateway(guarded),
   };
 }

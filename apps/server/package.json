@@ -8,16 +8,20 @@
     "start": "tsx --env-file-if-exists=../../.env src/main.ts"
   },
   "dependencies": {
-    "@open-project/core": "*",
-    "@open-project/sync": "*",
-    "@open-project/store": "*",
-    "@open-project/discord": "*",
     "@fastify/cookie": "^11.0.0",
     "@fastify/static": "^11.0.0",
+    "@open-project/automation": "*",
+    "@open-project/chat": "*",
+    "@open-project/core": "*",
+    "@open-project/discord": "*",
+    "@open-project/store": "*",
+    "@open-project/sync": "*",
+    "@open-project/tracker": "*",
     "fastify": "^5.2.0",
     "octokit": "^5.0.5",
-    "@open-project/chat": "*",
-    "@open-project/automation": "*",
-    "@open-project/tracker": "*"
+    "web-push": "^3.6.7"
+  },
+  "devDependencies": {
+    "@types/web-push": "^3.6.4"
   }
 }

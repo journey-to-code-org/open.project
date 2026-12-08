@@ -8,6 +8,7 @@ import type { JobEventProcessor } from "@open-project/sync";
 import type { TrackerRuntime } from "@open-project/tracker";
 import Fastify, { type RouteOptions } from "fastify";
 import { CONTENT_SECURITY_POLICY } from "./csp";
+import type { PushRuntime } from "./push";
 import { loggerOptions } from "./logging";
 import type { LiveFeed } from "./live-feed";
 import type { GitHubPort } from "./ports";
@@ -46,6 +47,8 @@ export interface AppDeps {
   chatInbound?: Partial<Pick<ChatInboundOptions, "cipher" | "fetchFn" | "nowSec" | "deadlines">>;
   /** The built web app's folder (default apps/web/dist). Tests point it at a folder of their own. */
   webDist?: string;
+  /** Personal push notifications (ADR 0015). Absent or null: push is off, and the push routes say so. */
+  push?: PushRuntime | null;
 }
 
 /**
@@ -143,6 +146,7 @@ export async function buildApp(deps: AppDeps) {
     repoGates: deps.repoGates,
     tracker: deps.tracker ?? null,
     publicUrl: deps.publicUrl,
+    push: deps.push ?? null,
   });
 
   // In production the server also serves the built web app.

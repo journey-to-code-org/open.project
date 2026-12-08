@@ -17,3 +17,4 @@ export {
 } from "./processor";
 export * from "./outbox-worker";
 export * from "./worker";
+export { notificationTargets, mentionedLogins, type NotificationCategory, type NotificationTargets } from "./recipients";

@@ -26,6 +26,8 @@ export interface SinkResolverOptions {
    * resolve, so the webhook fails and GitHub sends it again (D-resolver: fail closed, never a silent drop).
    */
   tracker?: { sinkNames(event: JobEvent): Promise<string[]> };
+  /** Personal push notifications (ADR 0015): one "push:<id>" job per person who wants this one. Without it, none. */
+  push?: { sinkNames(event: JobEvent): Promise<string[]> };
   log?: Logger;
 }
 
@@ -51,6 +53,9 @@ export function createSinkResolver(o: SinkResolverOptions): SinkResolver {
       // Not caught: a failed lookup must not drop the tracker job silently. The error propagates, the webhook fails, and
       // GitHub redelivers it (D-resolver).
       if (o.tracker && base.includes("tracker")) out.push(...(await o.tracker.sinkNames(event)));
+
+      // A failed lookup fails the resolve too: the webhook is sent again rather than a notification lost.
+      if (o.push && base.includes("push")) out.push(...(await o.push.sinkNames(event)));
 
       if (o.selectWorkflow && WORKFLOW_SUBJECTS.has(event.subject) && event.owner) {
         let matched = false;

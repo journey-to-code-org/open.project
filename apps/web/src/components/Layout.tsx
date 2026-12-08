@@ -117,6 +117,9 @@ export function Layout({ route, login, onSignOut, mainRef, children }: LayoutPro
         </nav>
         <span className="spacer" />
         <span className="muted account">{login ? `@${login}` : "Signed in"}</span>
+        <a href={formatRoute({ name: "settings" })} className="nav-link" aria-current={route.name === "settings" ? "page" : undefined}>
+          Settings
+        </a>
         <button type="button" className="link" onClick={onSignOut}>
           Sign out
         </button>

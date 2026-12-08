@@ -1130,6 +1130,87 @@ export function runStoreContract(label: string, open: () => Promise<StoreHandle>
       });
     });
 
+    describe("push devices and preferences (migration 014, ADR 0015)", () => {
+      const keys = { p256dh: "BPk", auth: "au" };
+
+      it("registers devices, lists them oldest first, and gives the sender their endpoints", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        const a = await s.addPushDevice({ githubId: 7, endpoint: "https://fcm.googleapis.com/fcm/send/a", keys, label: "Chrome on macOS" });
+        await sleep(5);
+        await s.addPushDevice({ githubId: 7, endpoint: "https://web.push.apple.com/b", keys, label: "Safari on iPhone" });
+        expect((await s.pushDevices(7)).map((d) => d.label)).toEqual(["Chrome on macOS", "Safari on iPhone"]);
+        expect(JSON.stringify(await s.pushDevices(7))).not.toContain("https://");
+        const targets = await s.pushTargets(7);
+        expect(targets[0]).toMatchObject({ id: a.id, endpoint: "https://fcm.googleapis.com/fcm/send/a", keys });
+        expect(a.lastSentAt).toBeNull();
+      });
+
+      it("re-registering the same browser replaces it, even for another person", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        await addUser(s, 8);
+        const first = await s.addPushDevice({ githubId: 7, endpoint: "https://fcm.googleapis.com/fcm/send/same", keys, label: "Old" });
+        const again = await s.addPushDevice({ githubId: 8, endpoint: "https://fcm.googleapis.com/fcm/send/same", keys: { p256dh: "new", auth: "new" }, label: "New" });
+        expect(again.id).toBe(first.id);
+        expect(await s.pushDevices(7)).toEqual([]);
+        expect((await s.pushTargets(8))[0]).toMatchObject({ label: "New", keys: { p256dh: "new", auth: "new" } });
+      });
+
+      it("keeps at most 10 devices a person, dropping the oldest", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        for (let i = 0; i < 12; i++) {
+          await s.addPushDevice({ githubId: 7, endpoint: `https://fcm.googleapis.com/fcm/send/${i}`, keys, label: `Device ${i}` });
+          await sleep(2);
+        }
+        const labels = (await s.pushDevices(7)).map((d) => d.label);
+        expect(labels).toHaveLength(10);
+        expect(labels[0]).toBe("Device 2");
+        expect(labels.at(-1)).toBe("Device 11");
+      });
+
+      it("removes a person's own device, or any device when the push service says it is gone", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        const d = await s.addPushDevice({ githubId: 7, endpoint: "https://fcm.googleapis.com/fcm/send/x", keys, label: "X" });
+        expect(await s.removePushDevice(8, d.id)).toBe(false);
+        expect(await s.removePushDevice(null, d.id)).toBe(true);
+        expect(await s.removePushDevice(7, d.id)).toBe(false);
+        expect(await s.pushDevices(7)).toEqual([]);
+      });
+
+      it("records the last send", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        const d = await s.addPushDevice({ githubId: 7, endpoint: "https://fcm.googleapis.com/fcm/send/x", keys, label: "X" });
+        await s.markPushSent(d.id, 1_700_000_000_000);
+        expect((await s.pushDevices(7))[0]?.lastSentAt).toBe(1_700_000_000_000);
+      });
+
+      it("defaults every kind on, and picks recipients with a device and that kind on", async () => {
+        const s = await openOne();
+        for (const id of [7, 8, 9]) await addUser(s, id);
+        expect(await s.pushPreferences(7)).toEqual({ reviewRequested: true, assigned: true, mentioned: true });
+        await s.addPushDevice({ githubId: 7, endpoint: "https://fcm.googleapis.com/fcm/send/7", keys, label: "7" });
+        await s.addPushDevice({ githubId: 8, endpoint: "https://fcm.googleapis.com/fcm/send/8", keys, label: "8" });
+        await s.setPushPreferences(8, { reviewRequested: false, assigned: true, mentioned: true });
+        expect(await s.pushPreferences(8)).toEqual({ reviewRequested: false, assigned: true, mentioned: true });
+        // 9 has no device; 8 turned review requests off.
+        expect(await s.pushRecipients([7, 8, 9], "review_requested")).toEqual([7]);
+        expect(await s.pushRecipients([9, 8, 7, 8], "assigned")).toEqual([7, 8]);
+        expect(await s.pushRecipients([], "mentioned")).toEqual([]);
+      });
+
+      it("finds open.project users by login, ignoring case", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        await addUser(s, 8);
+        expect(await s.githubIdsForLogins(["USER-7", "user-8", "stranger"])).toEqual([7, 8]);
+        expect(await s.githubIdsForLogins([])).toEqual([]);
+      });
+    });
+
     describe("board column limits (migration 013)", () => {
       it("sets, replaces and removes a column's limit, per project and field", async () => {
         const s = await openOne();

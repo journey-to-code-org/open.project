@@ -25,6 +25,7 @@ export type Route =
   | { name: "pull"; owner: string; repo: string; number: number }
   | { name: "discussion"; owner: string; repo: string; number: number }
   | { name: "calendar" }
+  | { name: "settings" }
   | { name: "legacy-project"; projectId: string }
   | { name: "not-found"; path: string };
 
@@ -78,6 +79,8 @@ export function parseRoute(hash: string): Route {
   switch (head) {
     case "calendar":
       return parts.length === 1 ? { name: "calendar" } : notFound(hash);
+    case "settings":
+      return parts.length === 1 ? { name: "settings" } : notFound(hash);
     case "orgs": {
       if (parts.length === 2 && a !== undefined && OWNER_RE.test(a)) return { name: "owner", owner: a };
       return notFound(hash);
@@ -135,6 +138,8 @@ export function formatRoute(route: Route): string {
       return `#/discussions/${enc(route.owner)}/${enc(route.repo)}/${route.number}`;
     case "calendar":
       return "#/calendar";
+    case "settings":
+      return "#/settings";
     case "legacy-project":
       return `#/legacy/${enc(route.projectId)}`;
     case "not-found":

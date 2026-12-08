@@ -32,6 +32,11 @@ export interface Config {
     webhookSecret: string;
   };
   discord: { token: string; applicationId: string } | null;
+  /**
+   * Web Push (ADR 0015): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT (a mailto: or https: contact), all three
+   * or none. None turns personal notifications off. Make a key pair with `npx web-push generate-vapid-keys`.
+   */
+  push: { publicKey: string; privateKey: string; subject: string } | null;
   /** SLACK_SIGNING_SECRET: turns on inbound Slack slash commands (D18). Null leaves the route answering 404. */
   slackSigningSecret: string | null;
   /**
@@ -198,6 +203,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       webhookSecret: required(env, "GITHUB_WEBHOOK_SECRET"),
     },
     slackSigningSecret: env.SLACK_SIGNING_SECRET?.trim() || null,
+    push: pushConfig(env),
     discord: env.DISCORD_TOKEN?.trim()
       ? { token: env.DISCORD_TOKEN.trim(), applicationId: required(env, "DISCORD_APPLICATION_ID") }
       : null,
@@ -222,4 +228,18 @@ function bridgeOutboundUrl(raw: string): string {
   } catch {
     throw new Error("BRIDGE_OUTBOUND_URL must be an https URL (http is allowed only for localhost or 127.0.0.1)");
   }
+}
+
+/** Web Push settings: all three variables or none (ADR 0015). A URL-safe base64 key of the right length each. */
+export function pushConfig(env: NodeJS.ProcessEnv): Config["push"] {
+  const publicKey = env.VAPID_PUBLIC_KEY?.trim() ?? "";
+  const privateKey = env.VAPID_PRIVATE_KEY?.trim() ?? "";
+  const subject = env.VAPID_SUBJECT?.trim() ?? "";
+  if (!publicKey && !privateKey && !subject) return null;
+  if (!publicKey || !privateKey || !subject) throw new Error("Set VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT together, or none of them");
+  // An uncompressed P-256 point is 65 bytes (87 base64url characters); the private key is 32 bytes (43).
+  if (!/^[A-Za-z0-9_-]{87}$/.test(publicKey)) throw new Error("VAPID_PUBLIC_KEY is not a URL-safe base64 P-256 public key");
+  if (!/^[A-Za-z0-9_-]{43}$/.test(privateKey)) throw new Error("VAPID_PRIVATE_KEY is not a URL-safe base64 P-256 private key");
+  if (!/^(mailto:[^\s@]+@[^\s@]+|https:\/\/\S+)$/.test(subject)) throw new Error("VAPID_SUBJECT must be a mailto: address or an https: URL");
+  return { publicKey, privateKey, subject };
 }

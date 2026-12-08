@@ -268,6 +268,34 @@ export interface ColumnLimit {
   setBy: number;
 }
 
+/** One browser registered for push notifications (ADR 0015). The endpoint and keys are kept out of this view. */
+export interface PushDevice {
+  id: string;
+  githubId: number;
+  /** "Chrome on macOS", made from the browser's user agent when it registered. */
+  label: string;
+  createdAt: number;
+  lastSentAt: number | null;
+}
+
+/** A device with what sending to it needs. Only the push sink reads these. */
+export interface PushTarget extends PushDevice {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}
+
+/** Why a person is notified; each kind has its own switch. */
+export type PushCategory = "review_requested" | "assigned" | "mentioned";
+
+export interface PushPreferences {
+  reviewRequested: boolean;
+  assigned: boolean;
+  mentioned: boolean;
+}
+
+/** A person keeps at most this many devices; registering one more drops the one registered longest ago. */
+export const MAX_PUSH_DEVICES = 10;
+
 export interface Store {
   // Delivery ledger and outbox: one transaction (DESIGN.md 6.2). Resolves false for a duplicate delivery.
   // An empty sink list records the delivery only. markDelivery is gone: this is the only ledger write.
@@ -504,4 +532,22 @@ export interface Store {
   columnLimits(projectNodeId: string): Promise<ColumnLimit[]>;
   /** Sets one column's limit (1 to 999), or removes it when limit is null. */
   setColumnLimit(input: { projectNodeId: string; fieldId: string; optionId: string; limit: number | null; setBy: number }): Promise<void>;
+
+  // Personal push notifications (migration 014, ADR 0015). Endpoints and keys are sealed in Postgres.
+  /** Registers a browser, or re-registers it (same endpoint) for this person with new keys and label. */
+  addPushDevice(input: { githubId: number; endpoint: string; keys: { p256dh: string; auth: string }; label: string }): Promise<PushDevice>;
+  /** A person's devices, oldest first. */
+  pushDevices(githubId: number): Promise<PushDevice[]>;
+  /** A person's devices with their endpoints and keys, for sending. */
+  pushTargets(githubId: number): Promise<PushTarget[]>;
+  /** Removes a device: the person's own (githubId), or any (null) when the push service says it is gone. */
+  removePushDevice(githubId: number | null, id: string): Promise<boolean>;
+  markPushSent(id: string, at: number): Promise<void>;
+  /** All on when the person has set nothing. */
+  pushPreferences(githubId: number): Promise<PushPreferences>;
+  setPushPreferences(githubId: number, preferences: PushPreferences): Promise<void>;
+  /** Of these people, the ones with a device and this kind of notification on. */
+  pushRecipients(githubIds: number[], category: PushCategory): Promise<number[]>;
+  /** The GitHub ids of open.project users with these logins, ignoring case. */
+  githubIdsForLogins(logins: string[]): Promise<number[]>;
 }

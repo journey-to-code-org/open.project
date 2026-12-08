@@ -93,6 +93,7 @@ Engineering:
 - Rate-limit budgeting per installation: built, live-verify later. Single replica only (D11).
 - Web UI components from [Zubra](https://github.com/journey-to-code-org/zubra)'s registry: built for the board (columns with drag and drop, card actions menu), with more to follow ([ADR 0014](docs/adr/0014-ui-components-from-zubra.md)).
 - Installable app (PWA): built. Install it from Chrome, Edge or Safari for its own window and icon; only the app's own files are kept on the device, never GitHub data ([docs/install-the-app.md](docs/install-the-app.md)).
+- Push notifications: built, live-verify later. Review requests, assignments and @mentions, per person and per device, with private titles left out ([ADR 0015](docs/adr/0015-personal-push-notifications.md), [docs/push-notifications.md](docs/push-notifications.md)).
 
 Not built:
 

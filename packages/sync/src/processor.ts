@@ -1,5 +1,6 @@
 import type { JobEvent } from "./events";
 import { normalizeJobWebhook, sinksFor } from "./normalize";
+import { notificationTargets } from "./recipients";
 
 export interface Logger {
   warn(obj: unknown, msg?: string): void;
@@ -60,6 +61,11 @@ export interface JobEventProcessorOptions {
    * after the delivery is recorded no longer loses it.
    */
   lifecycle?: (event: JobEvent) => Promise<void>;
+  /**
+   * Turns mentioned logins into the GitHub ids of open.project's own users (ADR 0015). Without it, mentions notify
+   * nobody. A failure fails the webhook, so GitHub sends it again.
+   */
+  recipients?: { idsForLogins(logins: string[]): Promise<number[]> };
 }
 
 /** The outbox sink that carries installation lifecycle updates durably. */
@@ -76,7 +82,8 @@ export function installationSink(lifecycle: (event: JobEvent) => Promise<void>):
 }
 
 // A tracker link id is a SHA-256 hex digest (ADR 0012), so a tracker sink name has exactly that shape.
-const CONCRETE_SINK = /^(live-feed|workflow|installation|tracker-inbound|discord:[^\s]+|chat:[^\s]+|tracker:[0-9a-f]{64})$/;
+// A push sink is named for the GitHub user id it notifies (ADR 0015).
+const CONCRETE_SINK = /^(live-feed|workflow|installation|tracker-inbound|discord:[^\s]+|chat:[^\s]+|tracker:[0-9a-f]{64}|push:[1-9][0-9]{0,14})$/;
 
 /**
  * Records the delivery and its per-sink jobs in one outbox call. It never runs a sink, so the webhook
@@ -86,6 +93,7 @@ export class JobEventProcessor {
   private readonly resolver: SinkResolver | undefined;
   private readonly now: () => number;
   private readonly lifecycle: ((event: JobEvent) => Promise<void>) | undefined;
+  private readonly recipients: JobEventProcessorOptions["recipients"];
 
   constructor(
     private readonly outbox: Outbox,
@@ -95,12 +103,17 @@ export class JobEventProcessor {
     this.resolver = options.resolver;
     this.now = options.now ?? Date.now;
     this.lifecycle = options.lifecycle;
+    this.recipients = options.recipients;
   }
 
   async process(eventName: string, deliveryId: string, payload: Record<string, unknown>): Promise<JobProcessResult> {
-    const event = normalizeJobWebhook(eventName, deliveryId, payload);
-    if (!event) return "ignored";
-    const sinks = await this.expandSinks(event);
+    const normalized = normalizeJobWebhook(eventName, deliveryId, payload);
+    if (!normalized) return "ignored";
+    const notify = await this.notifyFor(eventName, payload);
+    const routed: JobEvent = notify ? { ...normalized, notify } : normalized;
+    const sinks = await this.expandSinks(routed);
+    // Who was notified is not part of the stored event: each push job carries its person in the sink name.
+    const event = normalized;
     // The lifecycle update rides in the same transaction as the delivery row, as a job with retries.
     if (event.subject === "installation" && this.lifecycle && !sinks.includes(INSTALLATION_SINK)) sinks.push(INSTALLATION_SINK);
     const inserted = await this.outbox.enqueue({ deliveryId, eventName, event, sinks, now: this.now() });
@@ -116,6 +129,15 @@ export class JobEventProcessor {
       }
     }
     return "queued";
+  }
+
+  /** The people a personal notification would go to, without whoever did it (ADR 0015). */
+  private async notifyFor(eventName: string, payload: Record<string, unknown>): Promise<JobEvent["notify"] | null> {
+    const targets = notificationTargets(eventName, payload);
+    if (!targets) return null;
+    const mentioned = targets.mentionLogins.length && this.recipients ? await this.recipients.idsForLogins(targets.mentionLogins) : [];
+    const userIds = [...new Set([...targets.userIds, ...mentioned])].filter((id) => id !== targets.actorId);
+    return userIds.length ? { category: targets.category, userIds } : null;
   }
 
   /** Resolves base names to concrete sink names. Throws on a malformed name, so a bad resolver fails loudly. */

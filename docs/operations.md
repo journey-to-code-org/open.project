@@ -33,6 +33,7 @@ production.
 | `009_trackers.sql` | Tracker links (`tracker_links`), tickets waiting for a creator to link (`tracker_pending`), tracker accounts (`tracker_accounts`) and one-time link codes (`tracker_link_codes`). See `docs/tracker-setup.md` and ADR 0012. |
 | `010_owner_notices.sql` | Owner notices (`owner_notices`) for the people who linked a Discord or chat channel (ADR 0012, D62). |
 | `013_column_limits.sql` | Work-in-progress limits on board columns (`project_column_limits`), ids only. Set in a project's Settings by anyone GitHub says can edit the project. |
+| `014_push_devices.sql` | Push notification devices (`push_devices`, endpoint and keys sealed) and each person's switches (`push_preferences`), ADR 0015. |
 
 - The web build must exist for the server to serve the UI. A missing `apps/web/dist` logs a warning at
   boot. Run `npm run build` first.
@@ -320,7 +321,7 @@ Each item is a live check. None of them is claimed as done.
       buttons, polls, Manage Channels enforcement, and bot permissions, in a test guild.
 - [ ] **LV5.** Slack and Teams posts to a workspace and a Teams channel the owner controls. Check the Teams
       host allowlist.
-- [ ] **LV6.** Migrations `002` to `013` on the production Postgres, and the Postgres contract suite in CI. `009`
+- [ ] **LV6.** Migrations `002` to `014` on the production Postgres, and the Postgres contract suite in CI. `009`
       (trackers), `010` (owner notices), `011` (calendar feeds) and `012` (chat commands) are new since the last deploy.
 - [ ] **LV7.** potomac-hq, read only: PR list, checks, release status and deploy status, with the owner's
       session. Changelog and release PRs only after owner approval, on a sandbox branch. **Merges are never
@@ -352,6 +353,11 @@ Each item is a live check. None of them is claimed as done.
       and from Safari on an iPhone, sign in with GitHub from the installed app, and check that the sign-in comes back
       into the app window. Deploy a change and check the installed app shows it on the next load. Checked so far only
       against `vite preview` in headless Chrome (installable, offline page, nothing from `/api` cached).
+- [ ] **LV25.** Push notifications on the deployed site with VAPID keys set (docs/push-notifications.md): turn them on in
+      Chrome on a desktop and in the installed app on an iPhone, send a test, then request a review, assign an issue
+      and @mention the person in a discussion comment on a sandbox repository. Check each arrives once, a private
+      repository's notification has no title, a click opens the item, and removing a device stops them. Check the
+      `pull_request_review_comment` payload shape (`comment.body`) on a real delivery (VERIFY in normalize.ts).
 
 Tracker and owner-notice checks are listed in ADR 0012, under "Live verification", and in
 `docs/design/roadmap-completion.md`, section 11.2 (LV15 to LV20). None of them is claimed as passed.

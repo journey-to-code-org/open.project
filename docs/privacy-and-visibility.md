@@ -24,6 +24,11 @@ open.project stores only what GitHub cannot represent (ADR 0001, as amended):
 It does not store titles, bodies, comments, reviews, actor logins, or repository names in its job queue.
 It stores no history of GitHub data (ADR 0009, decision D6).
 
+In the browser, the web app keeps one small record in local storage so it can offer the last places again: the last
+owner, repository and board, and up to six recent places. These are addresses only (owner, repository name, project
+number), the same ones the browser's history holds. No title or other GitHub content is kept, the server never sees
+the record, and signing out clears it (`apps/web/src/recent.ts`).
+
 ## Rules
 
 | # | Rule | Where it is enforced |

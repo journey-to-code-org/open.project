@@ -1,17 +1,40 @@
 import type { ReactNode, RefObject } from "react";
+import { NO_RECENT, type Recent } from "../recent";
 import { formatRoute, type Route } from "../router";
 import { OwnerNotices } from "./OwnerNotices";
 
 export interface LayoutProps {
   route: Route;
   login: string | null;
+  /** Where the person last was. Pages without their own owner, repository or board link there. */
+  recent?: Recent;
   onSignOut: () => void;
   mainRef: RefObject<HTMLElement | null>;
   children: ReactNode;
 }
 
-/** The owner, repository and project a route is about, when it has one. */
-function contextOf(route: Route): { owner: string | null; repo: string | null; project: number | null } {
+/**
+ * The owner, repository and project a route is about. A page that has none of its own (home, settings, the
+ * calendar) uses the last ones visited, so "Pull requests" goes back to the repository the person was in.
+ */
+function contextOf(route: Route, recent: Recent): { owner: string | null; repo: string | null; project: number | null } {
+  const own = ownContext(route);
+  if (own.owner !== null) {
+    return {
+      owner: own.owner,
+      repo: own.repo ?? (recent.repo?.owner === own.owner ? recent.repo.repo : null),
+      project: own.project ?? (recent.project?.owner === own.owner ? recent.project.number : null),
+    };
+  }
+  const owner = recent.repo?.owner ?? recent.project?.owner ?? recent.owner;
+  return {
+    owner,
+    repo: recent.repo && recent.repo.owner === owner ? recent.repo.repo : null,
+    project: recent.project && recent.project.owner === owner ? recent.project.number : null,
+  };
+}
+
+function ownContext(route: Route): { owner: string | null; repo: string | null; project: number | null } {
   switch (route.name) {
     case "owner":
       return { owner: route.owner, repo: null, project: null };
@@ -34,15 +57,15 @@ interface NavItem {
 }
 
 /**
- * Navigation targets follow the current context. Without an owner or repository the links go to the
- * home page, which has forms for opening one.
+ * Navigation targets follow the current context, then the last one visited. With neither, the links go to the
+ * home page, which lists the person's accounts and recent places.
  */
 function planningView(view: Extract<Route, { name: "project" }>["view"]): boolean {
   return view === "sprint" || view === "analytics";
 }
 
-function navItems(route: Route): NavItem[] {
-  const { owner, repo, project } = contextOf(route);
+function navItems(route: Route, recent: Recent): NavItem[] {
+  const { owner, repo, project } = contextOf(route, recent);
   const ownerHref = owner ? formatRoute({ name: "owner", owner }) : formatRoute({ name: "home" });
   const repoOverview = owner && repo ? formatRoute({ name: "repo", owner, repo, tab: "overview" }) : ownerHref;
   const repoTab = (tab: "pulls" | "discussions") =>
@@ -86,8 +109,8 @@ function navItems(route: Route): NavItem[] {
 }
 
 /** Header, navigation and the page frame. It has no h1: each page renders its own. */
-export function Layout({ route, login, onSignOut, mainRef, children }: LayoutProps) {
-  const items = navItems(route);
+export function Layout({ route, login, recent = NO_RECENT, onSignOut, mainRef, children }: LayoutProps) {
+  const items = navItems(route, recent);
   return (
     <div className="shell">
       <a

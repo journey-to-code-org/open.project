@@ -18,6 +18,9 @@ export type Gate = GateResult["gates"][number];
 export const NO_CONFIG_MESSAGE =
   "This repository has no release gate configuration, so open.project does not merge its pull requests. Merge on GitHub instead.";
 
+/** The same fact, worded for the queue, where it is information and not an error. */
+export const NO_CONFIG_QUEUE_NOTE = "You can review pull requests here. Merging happens on GitHub, because this repository has no release gates set up.";
+
 // ---- labels ----
 
 export function reviewDecisionText(decision: string | null): string {
@@ -47,9 +50,10 @@ export function checksText(state: CheckState | null): string {
 }
 
 /** Mergeability in words. Conflicts win over the merge state (MergeStateStatus, schema:17100-17124). */
-export function mergeStateText(pull: Pick<PullSummary, "mergeable" | "mergeStateStatus" | "state">): string {
+export function mergeStateText(pull: Pick<PullSummary, "mergeable" | "mergeStateStatus" | "state"> & { isDraft?: boolean }): string {
   if (pull.state === "MERGED") return "Merged";
   if (pull.state === "CLOSED") return "Closed";
+  if (pull.isDraft) return "Draft";
   if (pull.mergeable === "CONFLICTING") return "Conflicts";
   switch (pull.mergeStateStatus) {
     case "CLEAN":

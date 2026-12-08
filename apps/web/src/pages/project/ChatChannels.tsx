@@ -1,3 +1,4 @@
+import { shortDate } from "../../dates";
 import type { Project } from "@open-project/core";
 import { useCallback, useEffect, useId, useState } from "react";
 import * as api from "../../api";
@@ -60,7 +61,7 @@ export function ChatChannels({ project }: { project: Project }) {
           {channels.map((channel) => (
             <li key={channel.id}>
               <span>
-                {PLATFORM_NAME[channel.platform]} channel, added {new Date(channel.createdAt).toLocaleDateString()}
+                {PLATFORM_NAME[channel.platform]} channel, added {shortDate(channel.createdAt)}
               </span>
               <button type="button" className="button danger" onClick={() => setRemoving(channel)}>
                 Remove…

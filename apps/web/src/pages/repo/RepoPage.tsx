@@ -170,8 +170,8 @@ function Overview({ owner, repo, info }: RepoProps) {
           {info.visibility === "PUBLIC"
             ? "Public. Anything you write here (issues, comments, labels, milestones) is visible to anyone."
             : info.visibility === "INTERNAL"
-              ? "Internal to the organisation."
-              : "Private."}
+              ? "Internal to the organisation"
+              : "Private"}
         </dd>
         <dt>Default branch</dt>
         <dd>{info.defaultBranch ?? "none"}</dd>

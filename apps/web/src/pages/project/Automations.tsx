@@ -1,3 +1,4 @@
+import { shortDateTime } from "../../dates";
 import type { Project } from "@open-project/core";
 import { useCallback, useEffect, useId, useState } from "react";
 import * as api from "../../api";
@@ -186,7 +187,7 @@ function RuleRow({ rule, project, onToggle, onRemove }: { rule: AutomationRuleVi
               <tbody>
                 {runs.map((run) => (
                   <tr key={run.id}>
-                    <td>{new Date(run.createdAt).toLocaleString()}</td>
+                    <td>{shortDateTime(run.createdAt)}</td>
                     <td>{AUTOMATION_RUN_STATUS_TEXT[run.status]}</td>
                     <td>{run.error ?? ""}</td>
                   </tr>

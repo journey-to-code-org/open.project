@@ -447,6 +447,7 @@ describe("labels and errors", () => {
     expect(mergeStateText({ mergeable: "CONFLICTING", mergeStateStatus: "BLOCKED", state: "OPEN" })).toBe("Conflicts");
     expect(mergeStateText({ mergeable: "MERGEABLE", mergeStateStatus: "BEHIND", state: "OPEN" })).toBe("Behind base");
     expect(mergeStateText({ mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", state: "MERGED" })).toBe("Merged");
+    expect(mergeStateText({ mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", state: "OPEN", isDraft: true })).toBe("Draft");
     expect(reviewDecisionText("CHANGES_REQUESTED")).toBe("Changes requested");
     expect(reviewDecisionText(null)).toBe("No review required");
   });

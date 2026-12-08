@@ -1,12 +1,12 @@
+import { formatRoute } from "../../router";
 import type { NewFieldInput, Project, ProjectField } from "@open-project/core";
 import { useId, useState } from "react";
 import * as api from "../../api";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Automations } from "./Automations";
 import { ChatChannels } from "./ChatChannels";
-import { ChatCommands } from "./ChatCommands";
 import type { ProjectOps } from "./ops";
-import { TrackerAccounts, TrackerLinks } from "./TrackerLinks";
+import { TrackerLinks } from "./TrackerLinks";
 import { FieldListEditor } from "./FieldListEditor";
 import { listEditing } from "./field-lists";
 import { fieldAdmin } from "./view-model";
@@ -23,17 +23,56 @@ const TYPE_NAME: Record<string, string> = {
 };
 
 /** Project settings: rename, close and reopen (updateProject), field administration, automations and chat channels. */
+const SECTIONS = [
+  ["general", "Project"],
+  ["fields", "Fields"],
+  ["limits", "Column limits"],
+  ["automations", "Automations"],
+  ["chat", "Chat channels"],
+  ["tickets", "Linked tickets"],
+] as const;
+
+/** Moves to a section of this page. The app's addresses are hashes, so an in-page #anchor cannot be used. */
+function jumpTo(key: string) {
+  const target = document.getElementById(`pj-section-${key}`);
+  if (!target) return;
+  target.scrollIntoView({ block: "start" });
+  target.focus({ preventScroll: true });
+}
+
+/** Project settings: rename, close and reopen (updateProject), field administration, automations and chat channels. */
 export function ProjectSettings({ project, ops }: { project: Project; ops: ProjectOps }) {
+  const panels = {
+    general: <General project={project} ops={ops} />,
+    fields: <Fields project={project} ops={ops} />,
+    limits: <ColumnLimits project={project} />,
+    automations: <Automations project={project} />,
+    chat: <ChatChannels project={project} />,
+    tickets: <TrackerLinks owner={project.owner} number={project.number} />,
+  };
   return (
-    <div className="pj-settings">
-      <General project={project} ops={ops} />
-      <Fields project={project} ops={ops} />
-      <ColumnLimits project={project} />
-      <Automations project={project} />
-      <ChatChannels project={project} />
-      <TrackerLinks owner={project.owner} number={project.number} />
-      <TrackerAccounts />
-      <ChatCommands />
+    <div className="pj-settings-layout">
+      <nav className="pj-settings-nav" aria-label="Settings sections">
+        <ul>
+          {SECTIONS.map(([key, label]) => (
+            <li key={key}>
+              <button type="button" className="link" onClick={() => jumpTo(key)}>
+                {label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <div className="pj-settings">
+        {SECTIONS.map(([key]) => (
+          <div key={key} id={`pj-section-${key}`} tabIndex={-1} className="pj-settings-section">
+            {panels[key]}
+          </div>
+        ))}
+        <p className="muted pj-settings-own">
+          Your own notifications and your Slack, Teams, Jira and Linear account links are in <a href={formatRoute({ name: "settings" })}>Your settings</a>.
+        </p>
+      </div>
     </div>
   );
 }

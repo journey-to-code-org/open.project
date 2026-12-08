@@ -264,3 +264,26 @@ input:disabled, select:disabled { opacity: 0.6; }
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
 .setup-nudge { border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); border-radius: 8px; padding: 10px 14px; }
+
+/* Usability pass. */
+.home h2 { font-size: 16px; margin: 24px 0 0; }
+.home .projects { margin: 8px 0 0; }
+.home .project-link .pill { margin-left: 4px; }
+.home-other { margin-top: 24px; }
+.home-other summary { cursor: pointer; color: var(--link); min-height: 36px; display: flex; align-items: center; }
+/* Deleting is one click from a confirmation, so it reads as a warning without shouting from every row. The filled
+   red is kept for the button that confirms. */
+.button.danger { background: var(--panel); color: var(--err); border-color: var(--err); font-weight: 500; }
+.dialog .button.danger { background: var(--danger-bg); color: var(--danger-ink); border-color: transparent; font-weight: 600; }
+.site-header .link { text-decoration: none; color: var(--text); padding: 4px 10px; }
+.site-header .link:hover { text-decoration: underline; }
+/* A phone gets the brand and the account on one line and the navigation on one line that scrolls sideways,
+   instead of four wrapped rows above every page. */
+@media (max-width: 760px) {
+  .site-header { gap: 0 8px; padding: 6px 12px 0; }
+  .site-header nav { order: 3; flex: 1 0 100%; min-width: 0; margin: 0 -12px; }
+  .nav-list { flex-wrap: nowrap; overflow-x: auto; padding: 0 12px; scrollbar-width: none; }
+  .nav-list::-webkit-scrollbar { display: none; }
+  .nav-link { white-space: nowrap; }
+  .site-header .account { display: none; }
+}

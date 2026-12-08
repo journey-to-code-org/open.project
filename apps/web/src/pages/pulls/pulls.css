@@ -121,3 +121,5 @@
   .pulls-scope .radio { min-height: 44px; }
   .pulls-scope .diff-line-button { min-height: 0; }
 }
+.pulls-scope .diff-comment-hint { margin: 0; padding: 8px 12px; border-top: 1px solid var(--line); }
+.pulls-scope .diff-comment-form { padding: 8px 12px; }

@@ -220,10 +220,21 @@ export function PullPage({ route }: { route: PullRoute }) {
               <>
                 {gates === null && !factsError && <p className="muted">Checking the release gates…</p>}
                 {factsError && <p className="error">The release gates could not load: {factsError}</p>}
-                {gates && <GateList gates={gates} label="Release gates" />}
-                <button type="button" className="button primary" onClick={() => setMergeOpen(true)} disabled={facts === undefined}>
-                  Merge…
-                </button>
+                {facts === null ? (
+                  <>
+                    <p className="muted">open.project merges only where release gates are set up, and this repository has none.</p>
+                    <a className="button" href={pull.url} target="_blank" rel="noreferrer">
+                      Merge on GitHub
+                    </a>
+                  </>
+                ) : (
+                  <>
+                    {gates && <GateList gates={gates} label="Release gates" />}
+                    <button type="button" className="button primary" onClick={() => setMergeOpen(true)} disabled={facts === undefined}>
+                      Merge…
+                    </button>
+                  </>
+                )}
               </>
             )}
           </section>

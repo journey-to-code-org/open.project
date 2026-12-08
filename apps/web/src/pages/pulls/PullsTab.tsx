@@ -1,3 +1,4 @@
+import { shortDate } from "../../dates";
 import type { PullSummary, RepoGateConfig } from "@open-project/core";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { me } from "../../api/me";
@@ -9,7 +10,7 @@ import { useLiveInvalidation } from "../../live";
 import { formatRoute, keepIfSame, watchHashQuery } from "../../router";
 import { useCoalesced } from "./use-refresh";
 import {
-  NO_CONFIG_MESSAGE,
+  NO_CONFIG_QUEUE_NOTE,
   checksText,
   errorText,
   filterByAuthor,
@@ -187,7 +188,7 @@ export function PullsTab({ owner, repo }: { owner: string; repo: string }) {
       </form>
       <p className="muted small">The author filter applies to the pull requests loaded so far.</p>
 
-      {items !== null && !config && <p className="banner warn">{NO_CONFIG_MESSAGE}</p>}
+      {items !== null && !config && <p className="muted">{NO_CONFIG_QUEUE_NOTE}</p>}
       {config && (
         <p className="muted">
           Release gates apply here: feature pull requests merge into <code>{config.stagingBranch}</code>, and only{" "}
@@ -232,7 +233,7 @@ export function PullsTab({ owner, repo }: { owner: string; repo: string }) {
                 <th scope="col">Review</th>
                 <th scope="col">Checks</th>
                 <th scope="col">Merge state</th>
-                <th scope="col">Gates</th>
+                {config && <th scope="col">Gates</th>}
                 <th scope="col">Updated</th>
               </tr>
             </thead>
@@ -265,18 +266,20 @@ export function PullsTab({ owner, repo }: { owner: string; repo: string }) {
                       <span className={`state-badge ${(pull.checksState ?? "none").toLowerCase()}`}>{checksText(pull.checksState)}</span>
                     </td>
                     <td data-label="Merge state">{mergeStateText(pull)}</td>
-                    <td data-label="Gates">
-                      {!config ? (
-                        <span className="muted">Not configured</span>
-                      ) : pull.state !== "OPEN" ? (
-                        <span className="muted">Not open</span>
-                      ) : gates.blocking ? (
-                        <span className="gate-inline fail">Blocked: {gates.blocking.message}</span>
-                      ) : (
-                        <span className="gate-inline pass">Pre-checks pass</span>
-                      )}
+                    {config && (
+                      <td data-label="Gates">
+                        {pull.state !== "OPEN" ? (
+                          <span className="muted">Not open</span>
+                        ) : gates.blocking ? (
+                          <span className="gate-inline fail">Blocked: {gates.blocking.message}</span>
+                        ) : (
+                          <span className="gate-inline pass">Pre-checks pass</span>
+                        )}
+                      </td>
+                    )}
+                    <td data-label="Updated" className="updated" title={whenText(pull.updatedAt)}>
+                      {shortDate(pull.updatedAt)}
                     </td>
-                    <td data-label="Updated">{whenText(pull.updatedAt)}</td>
                   </tr>
                 );
               })}

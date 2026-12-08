@@ -98,7 +98,9 @@ export function ProjectWorkspace({ projectId, owner, number, view }: ProjectWork
     requestAnimationFrame(() => {
       const card = document.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(request.itemId)}"]`);
       const control = request.control ? card?.querySelector<HTMLElement>(`[data-control="${request.control}"]:not(:disabled)`) : null;
-      (control ?? card ?? regionRef.current)?.focus();
+      // A Zubra element (the card's actions menu) is not focusable itself: its button is.
+      const target = control && !control.matches("button, select, input, a, textarea") ? control.querySelector<HTMLElement>("button:not(:disabled)") : control;
+      (target ?? card ?? regionRef.current)?.focus();
     });
   }, [project, dialog]);
 
@@ -156,9 +158,9 @@ export function ProjectWorkspace({ projectId, owner, number, view }: ProjectWork
       {project && (view === "board" || view === "table") && (
         <>
           <FilterBar project={project} state={state} showGrouping={view === "board"} onChange={setState} />
-          <AddItems project={project} projectPublic={projectPublic} ops={ops} />
+          <AddItems project={project} projectPublic={projectPublic} ops={ops} drafts={view === "table"} />
           {view === "board" ? (
-            <Board project={project} items={filterItems(project, state)} group={state.group} ops={ops} pendingTitles={pendingTitles} />
+            <Board project={project} items={filterItems(project, state)} group={state.group} ops={ops} pendingTitles={pendingTitles} projectPublic={projectPublic} />
           ) : (
             <TableView project={project} items={filterItems(project, state)} sort={state.sort} onSort={(sort) => setState({ ...state, sort })} ops={ops} />
           )}

@@ -6,7 +6,8 @@ import { groupChange, itemTitle, type Group } from "./view-model";
 /** Where focus goes after the next re-read: a control inside a card, or the card itself. */
 export interface FocusRequest {
   itemId: string;
-  control?: "move" | "up" | "down" | "edit";
+  /** "actions" is the card's actions menu (its button takes focus). */
+  control?: "move" | "up" | "down" | "edit" | "actions";
 }
 
 /** Page-level actions shared by the board, the table and the dialogs (ProjectWorkspace provides them). */
@@ -22,17 +23,35 @@ export interface ProjectOps {
 
 /** The write that moves an item into a group (a Status option, a field option, or no value). */
 export function moveToGroup(ops: ProjectOps, project: Project, item: ProjectItem, group: Group, focus?: FocusRequest): Promise<string | null> {
+  if (!groupChange(group, project)) return Promise.resolve(null);
+  return ops.run(`Moved "${itemTitle(item)}" to ${group.title}`, () => writeGroup(project, item.id, group), focus);
+}
+
+/** Puts one item into a group: sets the Status or field option, or clears the field. Nothing for an ungrouped board. */
+export async function writeGroup(project: Project, itemId: string, group: Group): Promise<void> {
   const change = groupChange(group, project);
-  if (!change) return Promise.resolve(null);
-  const done = `Moved "${itemTitle(item)}" to ${group.title}`;
+  if (!change) return;
   switch (change.kind) {
     case "status":
-      return ops.run(done, () => api.setStatus(project.id, item.id, change.fieldId, change.optionId), focus);
+      return api.setStatus(project.id, itemId, change.fieldId, change.optionId);
     case "field":
-      return ops.run(done, () => api.setField(project.id, item.id, change.fieldId, change.value), focus);
+      return api.setField(project.id, itemId, change.fieldId, change.value);
     case "clear":
-      return ops.run(done, () => api.clearField(project.id, item.id, change.fieldId), focus);
+      return api.clearField(project.id, itemId, change.fieldId);
   }
+}
+
+/**
+ * Adds a draft straight into a board column: creates it, then sets the column's field (Status by default).
+ * Drafts are created with no field values, so the "No status" column needs only the create. If the second write
+ * fails, the draft exists without the field, which the re-read shows and the error says.
+ */
+export function addDraftToGroup(ops: ProjectOps, project: Project, group: Group, title: string, projectPublic: boolean): Promise<string | null> {
+  const where = group.optionId === null ? "" : ` to ${group.title}`;
+  return ops.run(`Draft "${title}" added${where}`, async () => {
+    const created = await api.createDraft(project.id, title, "", projectPublic ? "PUBLIC" : undefined);
+    if (group.optionId !== null) await writeGroup(project, created.id, group);
+  });
 }
 
 export interface AssigneeSearchClient {

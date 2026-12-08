@@ -90,6 +90,27 @@ export function laneTotals(lanes: SprintLane[]): { items: number; estimate: numb
   return { items, estimate };
 }
 
+/** The Sprint card's Move menu: every other lane, as "Move to <title>", with the iteration id to write (null clears it). */
+export function laneMoves(lanes: SprintLane[], from: SprintLane): { value: string; label: string; to: string | null }[] {
+  return lanes
+    .filter((l) => l.key !== from.key)
+    .map((l) => ({
+      value: l.key,
+      label: l.bucket.iterationId ? `Move to ${l.bucket.title}${l.bucket.completed ? " (completed)" : ""}` : "Remove from its iteration",
+      to: l.bucket.iterationId,
+    }));
+}
+
+/** How many of a lane's items are finished: closed issues and merged pull requests, as Analytics counts them. */
+export function laneFinished(items: ProjectItem[]): number {
+  return items.filter((item) => {
+    const c = item.content;
+    if (c.type === "ISSUE") return c.state === "CLOSED";
+    if (c.type === "PULL_REQUEST") return c.state === "MERGED" || Boolean(c.mergedAt);
+    return false;
+  }).length;
+}
+
 /** The item's number value for the estimate field, or null. */
 export function estimateOf(item: ProjectItem, estimateFieldId: string | null | undefined): number | null {
   if (!estimateFieldId) return null;

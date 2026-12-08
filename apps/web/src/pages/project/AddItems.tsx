@@ -7,9 +7,18 @@ import { parseItemRef } from "./view-model";
 
 /**
  * Adds a draft, or an existing issue or pull request by "owner/name#number". Focus goes back to the field
- * after an add, so several items can be added in a row.
+ * after an add, so several items can be added in a row. The board adds drafts from each column, so there
+ * (drafts false) only "Add an existing issue or pull request" is shown, folded until it's opened.
  */
-export function AddItems({ project, projectPublic, ops }: { project: Project; projectPublic: boolean; ops: ProjectOps }) {
+export function AddItems({ project, projectPublic, ops, drafts = true }: { project: Project; projectPublic: boolean; ops: ProjectOps; drafts?: boolean }) {
+  if (!drafts) {
+    return (
+      <details className="pj-add-existing">
+        <summary>Add an existing issue or pull request</summary>
+        <AddExisting project={project} ops={ops} />
+      </details>
+    );
+  }
   return (
     <div className="pj-add">
       <NewDraft project={project} projectPublic={projectPublic} ops={ops} />

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { analytics, type AnalyticsResult } from "../../api/planning";
 import { LiveRegion } from "../../components/LiveRegion";
+import DonutChart from "../../zubra/donut-chart.zb";
+import LineChart from "../../zubra/line-chart.zb";
 import { barPercent, defaultWindow, formatDays, throughputSummary, todayYmd, validateWindow } from "./view-model";
 import "./planning.css";
 
@@ -63,8 +65,8 @@ export function Analytics({ projectId }: { projectId: string }) {
     <section className="planning" aria-labelledby={`${ids}-h`} aria-busy={busy}>
       <h2 id={`${ids}-h`}>Analytics</h2>
       <p className="planning-note">
-        These numbers are worked out from the board as GitHub shows it now. open.project stores no history, so there is no burndown, and an
-        item that was reopened or removed from the board no longer counts. Only items on this board are counted.
+        These numbers are worked out from the board as GitHub shows it now. open.project stores no history, so there is no burndown, and an item that was
+        reopened or removed from the board no longer counts. Only items on this board are counted.
       </p>
 
       <form className="planning-controls" onSubmit={submit} noValidate>
@@ -94,34 +96,46 @@ export function Analytics({ projectId }: { projectId: string }) {
             {summary.total === 0 ? (
               <p className="muted">No issues were closed and no pull requests were merged on this board in this window.</p>
             ) : (
-              <div className="table-scroll">
-                <table className="analytics-table">
-                  <caption className="sr-only">Closed issues and merged pull requests per week, weeks starting Monday</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Week of</th>
-                      <th scope="col">Issues</th>
-                      <th scope="col">Pull requests</th>
-                      <th scope="col">Total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.throughput.map((w) => (
-                      <tr key={w.weekStart}>
-                        <th scope="row">{w.weekStart}</th>
-                        <td>{w.issues ?? "–"}</td>
-                        <td>{w.pulls ?? "–"}</td>
-                        <td>
-                          <span className="bar-cell">
-                            <span className="bar" style={{ width: `${barPercent(w.count, summary.max)}%` }} aria-hidden="true" />
-                            <span className="bar-value">{w.count}</span>
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                <figure className="analytics-chart">
+                  <LineChart className="analytics-line" points={data.throughput.map((w) => w.count)} label="Finished per week" digits={0} />
+                  <figcaption className="analytics-axis muted small" aria-hidden="true">
+                    <span>{data.throughput[0]?.weekStart}</span>
+                    <span>{data.throughput[data.throughput.length - 1]?.weekStart}</span>
+                  </figcaption>
+                </figure>
+                <details className="analytics-numbers">
+                  <summary>Show the numbers</summary>
+                  <div className="table-scroll">
+                    <table className="analytics-table">
+                      <caption className="sr-only">Closed issues and merged pull requests per week, weeks starting Monday</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Week of</th>
+                          <th scope="col">Issues</th>
+                          <th scope="col">Pull requests</th>
+                          <th scope="col">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.throughput.map((w) => (
+                          <tr key={w.weekStart}>
+                            <th scope="row">{w.weekStart}</th>
+                            <td>{w.issues ?? "–"}</td>
+                            <td>{w.pulls ?? "–"}</td>
+                            <td>
+                              <span className="bar-cell">
+                                <span className="bar" style={{ width: `${barPercent(w.count, summary.max)}%` }} aria-hidden="true" />
+                                <span className="bar-value">{w.count}</span>
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              </>
             )}
           </section>
 
@@ -148,8 +162,8 @@ export function Analytics({ projectId }: { projectId: string }) {
             )}
             {!!data.addedAfterEnd && (
               <p className="muted small">
-                {data.addedAfterEnd} item{data.addedAfterEnd === 1 ? " was" : "s were"} added to the board after finishing and {data.addedAfterEnd === 1 ? "is" : "are"} left
-                out of cycle time.
+                {data.addedAfterEnd} item{data.addedAfterEnd === 1 ? " was" : "s were"} added to the board after finishing and{" "}
+                {data.addedAfterEnd === 1 ? "is" : "are"} left out of cycle time.
               </p>
             )}
           </section>
@@ -160,30 +174,40 @@ export function Analytics({ projectId }: { projectId: string }) {
             {data.wip.length === 0 ? (
               <p className="muted">The board has no items.</p>
             ) : (
-              <div className="table-scroll">
-                <table className="analytics-table">
-                  <caption className="sr-only">Items on the board by status</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Status</th>
-                      <th scope="col">Items</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.wip.map((w) => (
-                      <tr key={w.status}>
-                        <th scope="row">{w.status}</th>
-                        <td>
-                          <span className="bar-cell">
-                            <span className="bar" style={{ width: `${barPercent(w.count, wipMax)}%` }} aria-hidden="true" />
-                            <span className="bar-value">{w.count}</span>
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                <DonutChart
+                  className="analytics-donut"
+                  label="Items on the board by status"
+                  segments={data.wip.map((w, i) => ({ label: w.status, value: w.count, tone: i % 8 }))}
+                />
+                <details className="analytics-numbers">
+                  <summary>Show the numbers</summary>
+                  <div className="table-scroll">
+                    <table className="analytics-table">
+                      <caption className="sr-only">Items on the board by status</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Status</th>
+                          <th scope="col">Items</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.wip.map((w) => (
+                          <tr key={w.status}>
+                            <th scope="row">{w.status}</th>
+                            <td>
+                              <span className="bar-cell">
+                                <span className="bar" style={{ width: `${barPercent(w.count, wipMax)}%` }} aria-hidden="true" />
+                                <span className="bar-value">{w.count}</span>
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              </>
             )}
           </section>
         </div>

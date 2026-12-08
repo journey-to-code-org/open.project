@@ -91,6 +91,7 @@ Engineering:
 - Reconciliation for missed webhooks: built, live-verify later. Deliveries GitHub never recorded as failed are not recovered (D33).
 - Delivery-ledger pruning: built.
 - Rate-limit budgeting per installation: built, live-verify later. Single replica only (D11).
+- Web UI components from [Zubra](https://github.com/journey-to-code-org/zubra)'s registry: built for the board (columns with drag and drop, card actions menu), with more to follow ([ADR 0014](docs/adr/0014-ui-components-from-zubra.md)).
 
 Not built:
 

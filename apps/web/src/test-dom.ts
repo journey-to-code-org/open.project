@@ -42,3 +42,34 @@ export function pressEscape(dialog: HTMLElement): void {
   dialog.dispatchEvent(cancel);
   if (!cancel.defaultPrevented) (dialog as HTMLDialogElement).close();
 }
+
+/**
+ * jsdom has no Popover API (showPopover, hidePopover, togglePopover), and Zubra's dropdown-menu calls hidePopover
+ * when an item is picked. These stand-ins set or clear the open state and fire `toggle` with newState, which is
+ * enough to pick a menu item in a test. Placement and light dismiss are not modelled here.
+ */
+export function shimPopoverMethods(): void {
+  const proto = globalThis.HTMLElement?.prototype as (HTMLElement & { showPopover?: () => void }) | undefined;
+  if (!proto || typeof proto.showPopover === "function") return;
+  const open = new WeakSet<HTMLElement>();
+  const toggle = (el: HTMLElement, next: boolean) => {
+    if (open.has(el) === next) return;
+    if (next) open.add(el);
+    else open.delete(el);
+    const event = new Event("toggle") as Event & { newState: string; oldState: string };
+    event.newState = next ? "open" : "closed";
+    event.oldState = next ? "closed" : "open";
+    el.dispatchEvent(event);
+  };
+  Object.assign(proto, {
+    showPopover(this: HTMLElement) {
+      toggle(this, true);
+    },
+    hidePopover(this: HTMLElement) {
+      toggle(this, false);
+    },
+    togglePopover(this: HTMLElement) {
+      toggle(this, !open.has(this));
+    },
+  });
+}

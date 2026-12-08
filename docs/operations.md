@@ -18,8 +18,8 @@ production.
 - **Postgres in production.** Set `DATABASE_URL`. `NODE_ENV=production` refuses to start without it.
   The in-memory store is for development only and forgets everything on restart.
 - **Migrations.** Run `npm run db:migrate` before the first start and after each upgrade. The runner
-  records each file in `schema_migrations` and runs it in a transaction. Files `002` to `010` are in use;
-  `011` to `019` are reserved.
+  records each file in `schema_migrations` and runs it in a transaction. Files `002` to `015` are in use;
+  `016` to `019` are reserved.
 
 | File | What it adds |
 | --- | --- |
@@ -33,6 +33,7 @@ production.
 | `009_trackers.sql` | Tracker links (`tracker_links`), tickets waiting for a creator to link (`tracker_pending`), tracker accounts (`tracker_accounts`) and one-time link codes (`tracker_link_codes`). See `docs/tracker-setup.md` and ADR 0012. |
 | `010_owner_notices.sql` | Owner notices (`owner_notices`) for the people who linked a Discord or chat channel (ADR 0012, D62). |
 | `013_column_limits.sql` | Work-in-progress limits on board columns (`project_column_limits`), ids only. Set in a project's Settings by anyone GitHub says can edit the project. |
+| `015_tracker_comment_syncs.sql` | One row per comment copied between a ticket and GitHub, per direction, so each copies once (`tracker_comment_syncs`), ADR 0012 D68. |
 | `014_push_devices.sql` | Push notification devices (`push_devices`, endpoint and keys sealed) and each person's switches (`push_preferences`), ADR 0015. |
 
 - The web build must exist for the server to serve the UI. A missing `apps/web/dist` logs a warning at
@@ -359,6 +360,10 @@ Each item is a live check. None of them is claimed as done.
       organizations with the App installed or not, the install link opens the App's install page (`GITHUB_APP_SLUG`),
       and each step turns done after linking Discord (`/link`), a chat account, a tracker and notifications. Check
       `viewer.organizations` lists organizations that restrict third-party access too, or say which it leaves out.
+- [ ] **LV28.** Comment sync on a route with `syncComments: true`, against real Jira and Linear: a GitHub comment
+      appears on the ticket once, a ticket comment by a linked person appears on GitHub as them once, neither
+      copy bounces back, and an unlinked author's comment is skipped. Confirm the Jira `comment_created` payload
+      and Linear's `Comment` payload carry the ids the parsers read.
 - [ ] **LV26.** Slack buttons in a sandbox workspace (docs/chat-commands.md): with Interactivity pointed at
       `/chat/slack/interactions`, send `/openproject board`, move a card with **Move to…** and check the Status changes on
       GitHub as the clicking person and the board is replaced; press **Refresh**; click as an unlinked Slack user and

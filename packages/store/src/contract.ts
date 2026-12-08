@@ -1130,6 +1130,28 @@ export function runStoreContract(label: string, open: () => Promise<StoreHandle>
       });
     });
 
+    describe("tracker comment claims (migration 015)", () => {
+      it("claims each comment once per direction, gives a claim back, and drops claims with their link", async () => {
+        const s = await openOne();
+        await addUser(s, 7);
+        const link = trackerLink({ id: "a".repeat(64), externalId: "10001", createdAt: Date.now() });
+        await s.createTrackerLink(link);
+        expect(await s.claimTrackerComment(link.id, "to_tracker", "IC_1")).toBe(true);
+        expect(await s.claimTrackerComment(link.id, "to_tracker", "IC_1")).toBe(false);
+        expect(await s.claimTrackerComment(link.id, "to_github", "IC_1")).toBe(true);
+        await s.releaseTrackerComment(link.id, "to_tracker", "IC_1");
+        expect(await s.claimTrackerComment(link.id, "to_tracker", "IC_1")).toBe(true);
+        await s.deleteTrackerLink(link.id);
+        await s.createTrackerLink(link);
+        expect(await s.claimTrackerComment(link.id, "to_tracker", "IC_1")).toBe(true);
+      });
+
+      it("refuses a claim for a link that does not exist", async () => {
+        const s = await openOne();
+        await expect(s.claimTrackerComment("b".repeat(64), "to_github", "c1")).rejects.toThrow();
+      });
+    });
+
     describe("hasDiscordLink (the setup checklist)", () => {
       it("is true once a Discord account is linked to the GitHub account, and false again after unlinking", async () => {
         const s = await openOne();

@@ -55,7 +55,7 @@ describe("fixture coverage", () => {
   it("has one fixture per subscribed event, and the subscribed events equal the table", () => {
     expect(fixtures.map((f) => f.event)).toEqual(Object.keys(SUBJECTS).sort());
     expect(HANDLED_EVENTS).toEqual(Object.keys(SUBJECTS));
-    expect(HANDLED_EVENTS).toHaveLength(19);
+    expect(HANDLED_EVENTS).toHaveLength(20);
     expect(HANDLED_EVENTS).not.toContain("deployment_status");
   });
 

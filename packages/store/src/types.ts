@@ -296,6 +296,9 @@ export interface PushPreferences {
 /** A person keeps at most this many devices; registering one more drops the one registered longest ago. */
 export const MAX_PUSH_DEVICES = 10;
 
+/** Which way a synced comment went: a GitHub comment copied to the ticket, or a ticket comment copied to GitHub. */
+export type TrackerCommentDirection = "to_tracker" | "to_github";
+
 export interface Store {
   // Delivery ledger and outbox: one transaction (DESIGN.md 6.2). Resolves false for a duplicate delivery.
   // An empty sink list records the delivery only. markDelivery is gone: this is the only ledger write.
@@ -552,4 +555,10 @@ export interface Store {
   pushRecipients(githubIds: number[], category: PushCategory): Promise<number[]>;
   /** The GitHub ids of open.project users with these logins, ignoring case. */
   githubIdsForLogins(logins: string[]): Promise<number[]>;
+
+  // Tracker comment sync (migration 015, ADR 0012 D68). Ids only.
+  /** Claims one comment's copy. False when it was already claimed: the copy is posted, or being posted, already. */
+  claimTrackerComment(linkId: string, direction: TrackerCommentDirection, sourceId: string): Promise<boolean>;
+  /** Gives a claim back after the copy failed, so the retry posts it. */
+  releaseTrackerComment(linkId: string, direction: TrackerCommentDirection, sourceId: string): Promise<void>;
 }

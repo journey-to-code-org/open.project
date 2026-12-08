@@ -50,7 +50,7 @@ export function mentionedLogins(markdown: string): string[] {
  * The people a webhook would notify, or null when it notifies nobody:
  * - a review request on a pull request: the requested reviewer (a person, not a team);
  * - an issue or pull request assigned: the assignee;
- * - a new discussion comment or pull request review comment: the people it @mentions.
+ * - a new issue, discussion or pull request review comment: the people it @mentions.
  */
 export function notificationTargets(eventName: string, payload: Json): NotificationTargets | null {
   const action = typeof payload.action === "string" ? payload.action : null;
@@ -65,7 +65,7 @@ export function notificationTargets(eventName: string, payload: Json): Notificat
     const userIds = ids(payload.assignee);
     return userIds.length ? { category: "assigned", userIds, mentionLogins: [], actorId } : null;
   }
-  if ((eventName === "discussion_comment" || eventName === "pull_request_review_comment") && action === "created") {
+  if ((eventName === "discussion_comment" || eventName === "issue_comment" || eventName === "pull_request_review_comment") && action === "created") {
     const body = asObject(payload.comment)?.body;
     const mentionLogins = typeof body === "string" ? mentionedLogins(body) : [];
     return mentionLogins.length ? { category: "mentioned", userIds: [], mentionLogins, actorId } : null;

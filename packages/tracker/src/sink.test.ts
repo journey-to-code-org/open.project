@@ -34,6 +34,7 @@ const ROUTE: TrackerRoute = {
   issueTypes: null,
   allowPublic: false,
   syncStatus: false,
+  syncComments: false,
 };
 
 function link(over: Partial<TrackerLink> = {}): TrackerLink {
@@ -134,6 +135,7 @@ function trackerFake(opts: {
     addRemoteLink: async () => {
       calls.push("addRemoteLink");
     },
+    getComment: async () => null,
     selfAccountId: async () => null,
   };
   return { adapter, calls, moves, comments };

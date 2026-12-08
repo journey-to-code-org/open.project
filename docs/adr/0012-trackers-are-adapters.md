@@ -71,7 +71,8 @@ Operator setup is in `docs/tracker-setup.md`. The code is in `packages/tracker`,
     GitHub.** A GitHub change moves the linked ticket's category. A close, a reopen or a discussion answer also
     adds a short fixed comment (issues and discussions). Drafts get the status move but no comment. Pull requests
     are not synced: no pull request event reaches the tracker sink, and creation never links a pull request.
-    Not synced: comments, labels, assignees, priorities, due dates, title edits after creation, and deletions. A
+    Not synced: comments (until a route opts in, D68), labels, assignees, priorities, due dates, title edits after
+    creation, and deletions. A
     board move to Done before the issue closes records Done with no comment, and the closing comment is then not
     repeated.
 11. **D60. Webhooks are authenticated by their own secrets, not by API auth.** Jira: an HMAC-SHA256 of the raw
@@ -94,6 +95,21 @@ Operator setup is in `docs/tracker-setup.md`. The code is in `packages/tracker`,
     `apps/web/src/markdown`. Raw HTML stays text, and HTML comments are removed. No image is loaded: an image shows
     as its alt text, and as a link when its address is http, https or mailto. Links are kept only for http, https
     and mailto. Character references are decoded in text only, never in a link address.
+15. **D68 (amends D59). New comments sync both ways on a route with `syncComments: true`.** Off by default, and
+    turning it on does not change the route key. Only new comments copy: edits and deletions do not.
+    - GitHub to tracker: an `issue_comment` or `discussion_comment` created on a linked issue or discussion is read
+      as the link's creator and added to the ticket as `Comment on GitHub: <url>`, then the text, cut to 30,000
+      characters. Comments on pull requests and drafts never reach the tracker.
+    - Tracker to GitHub: a Jira `comment_created` or a Linear `Comment` create is read through the adapter and posted
+      as the GitHub person who linked the comment's author (D-link). An author who has not linked is skipped: the
+      server never posts as the integration account or as anyone else. The rules for status writes apply: the
+      gate, `denyAutomation`, and no PUBLIC repository unless `allowPublic`. The bridge has no comment read, so it
+      does not sync comments in.
+    - Loops: a comment copied to GitHub ends with `<!-- open.project:from-tracker -->` and one copied to the tracker
+      starts with `Comment on GitHub:`; each side skips the other's copies. Each comment is claimed once per
+      direction in `tracker_comment_syncs` (`015`), and the claim is released when the write fails, so the outbox
+      retry posts it. A crash between the write and the outbox ack can still post twice, as with D61.
+    - Webhooks carry ids only. The text is read at delivery time, so a comment deleted before delivery is skipped.
 
 ## Consequences
 

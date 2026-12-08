@@ -76,6 +76,7 @@ function bridgeRoute(over: Partial<TrackerRoute> = {}): TrackerRoute {
     issueTypes: null,
     allowPublic: false,
     syncStatus: false,
+    syncComments: false,
     ...over,
   };
 }

@@ -19,6 +19,7 @@ const ROUTE: TrackerRoute = {
   issueTypes: null,
   allowPublic: false,
   syncStatus: false,
+  syncComments: false,
 };
 
 function job(over: Partial<JobEvent> = {}): JobEvent {
@@ -70,6 +71,7 @@ function jiraAdapter(t: ExternalTicket | null, o: AdapterOpts = {}): TrackerAdap
     getTicket: async () => t,
     moveToCategory: async () => "unchanged",
     comment: async () => undefined,
+    getComment: async () => null,
     addRemoteLink: async () => undefined,
     selfAccountId: async () => {
       if (o.selfThrows) throw new Error("no account");

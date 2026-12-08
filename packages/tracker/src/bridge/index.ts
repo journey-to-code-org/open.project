@@ -53,6 +53,11 @@ export function createBridgeAdapter(config: BridgeConfig, fetchFn: typeof fetch 
       await postBridgeMessage(fetchFn, outbound, { event: "ticket.comment", ticket: { id: externalId }, text });
     },
 
+    // The bridge cannot be read back, and it sends no comment events: comments go one way, to the bridge (D68).
+    async getComment() {
+      return null;
+    },
+
     async addRemoteLink(externalId, link) {
       await postBridgeMessage(fetchFn, outbound, {
         event: "ticket.link",

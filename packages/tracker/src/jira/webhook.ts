@@ -33,13 +33,28 @@ function constantTimeEqual(a: string, b: string): boolean {
 }
 
 /**
- * The inbound event for a verified body, or null when open.project does not act on it. Only issue creation and
- * status changes count. The event key is stable for one delivery, so a redelivery is recognised as a duplicate.
+ * The inbound event for a verified body, or null when open.project does not act on it. Issue creation, status changes
+ * and new comments count. The event key is stable for one delivery, so a redelivery is recognised as a duplicate.
  */
 export function parseJiraWebhook(rawBody: string): InboundEvent | null {
   const record = asRecord(parseJson(rawBody));
   if (!record) return null;
   const webhookEvent = record.webhookEvent;
+  // A new comment on a ticket (D68). Only its ids are kept; the text is read back by the job, on a syncComments route.
+  if (webhookEvent === "comment_created") {
+    const issueId = idString(asRecord(record.issue)?.id);
+    const comment = asRecord(record.comment);
+    const commentId = idString(comment?.id);
+    if (issueId === null || commentId === null) return null;
+    return {
+      provider: "jira",
+      kind: "commented",
+      externalId: issueId,
+      commentId,
+      actorId: idString(asRecord(comment?.author)?.accountId) ?? actorAccountId(record),
+      eventKey: sha256Hex(`jira|commented|${issueId}|${commentId}`),
+    };
+  }
   if (webhookEvent !== "jira:issue_created" && webhookEvent !== "jira:issue_updated") return null;
   const externalId = idString(asRecord(record.issue)?.id);
   if (externalId === null) return null;

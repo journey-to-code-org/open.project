@@ -10,3 +10,4 @@ export { createJiraAdapter, type JiraConfig } from "./jira";
 export { createLinearAdapter, type LinearConfig } from "./linear";
 export { createBridgeAdapter, checkBridgeOutboundUrl, type BridgeConfig } from "./bridge";
 export * from "./oauth";
+export { FROM_GITHUB_PREFIX, FROM_TRACKER_MARKER, bodyForGitHub, textForTracker } from "./comments";

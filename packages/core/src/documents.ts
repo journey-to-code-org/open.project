@@ -10,3 +10,4 @@ export * from "./access-queries";
 export * from "./field-edit-queries";
 export * from "./notifications-queries";
 export * from "./account-queries";
+export * from "./comments-queries";

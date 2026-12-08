@@ -46,6 +46,7 @@ const ROUTE: TrackerRoute = {
   issueTypes: null,
   allowPublic: false,
   syncStatus: true,
+  syncComments: false,
 };
 
 function link(over: Partial<TrackerLink> = {}): TrackerLink {
@@ -184,6 +185,7 @@ async function setup(o: RunOpts = {}) {
     getTicket: async () => (o.gone ? null : ticket(o.category ?? "in_progress")),
     moveToCategory: async () => "unchanged",
     comment: async () => undefined,
+    getComment: async () => null,
     addRemoteLink: async () => undefined,
     selfAccountId: async () => null,
   };

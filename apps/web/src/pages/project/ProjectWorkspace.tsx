@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import * as api from "../../api";
 import { ApiError } from "../../api/client";
+import type { ColumnLimitView } from "../../api/projects";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { LiveRegion } from "../../components/LiveRegion";
 import { VisibilityWarning } from "../../components/VisibilityWarning";
 import { formatRoute, type Route } from "../../router";
-import { Analytics } from "../planning/Analytics";
-import { Sprint } from "../planning/Sprint";
 import { AddItems } from "./AddItems";
 import { Board } from "./Board";
 import { FilterBar } from "./FilterBar";
@@ -18,6 +17,10 @@ import { TableView } from "./TableView";
 import { useProject } from "./useProject";
 import { filterItems, formatViewState, itemTitle, parseViewState, projectIsPublic, projectWriteWarning, withViewState, type ViewState } from "./view-model";
 import "./project.css";
+
+// Sprint and Analytics (with their charts) load when first opened.
+const Sprint = lazy(() => import("../planning/Sprint").then((m) => ({ default: m.Sprint })));
+const Analytics = lazy(() => import("../planning/Analytics").then((m) => ({ default: m.Analytics })));
 
 export type ProjectView = Extract<Route, { name: "project" }>["view"];
 
@@ -53,6 +56,20 @@ export function ProjectWorkspace({ projectId, owner, number, view }: ProjectWork
   const [removeBusy, setRemoveBusy] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const focusRequest = useRef<FocusRequest | null>(null);
+  const [limits, setLimits] = useState<ColumnLimitView[]>([]);
+
+  // Column limits for the board. A failure leaves the board without limits rather than stopping it.
+  useEffect(() => {
+    if (view !== "board") return;
+    let alive = true;
+    api.columnLimits(projectId).then(
+      (r) => alive && setLimits(r.limits),
+      () => alive && setLimits([]),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [projectId, view]);
   const regionRef = useRef<HTMLDivElement>(null);
 
   // Filters live in the URL. Back and forward change the hash, so read it again then.
@@ -142,8 +159,11 @@ export function ProjectWorkspace({ projectId, owner, number, view }: ProjectWork
         </p>
       )}
 
-      {view === "sprint" && <Sprint projectId={projectId} />}
-      {view === "analytics" && <Analytics projectId={projectId} />}
+      {(view === "sprint" || view === "analytics") && (
+        <Suspense fallback={<p className="muted">Loading…</p>}>
+          {view === "sprint" ? <Sprint projectId={projectId} /> : <Analytics projectId={projectId} />}
+        </Suspense>
+      )}
 
       {needsProject && !project && (loadError ? <p className="error" role="alert">{loadError}</p> : <p className="muted">Loading project…</p>)}
       {needsProject && project && loadError && (
@@ -160,7 +180,7 @@ export function ProjectWorkspace({ projectId, owner, number, view }: ProjectWork
           <FilterBar project={project} state={state} showGrouping={view === "board"} onChange={setState} />
           <AddItems project={project} projectPublic={projectPublic} ops={ops} drafts={view === "table"} />
           {view === "board" ? (
-            <Board project={project} items={filterItems(project, state)} group={state.group} ops={ops} pendingTitles={pendingTitles} projectPublic={projectPublic} />
+            <Board project={project} items={filterItems(project, state)} group={state.group} ops={ops} pendingTitles={pendingTitles} projectPublic={projectPublic} limits={limits} />
           ) : (
             <TableView project={project} items={filterItems(project, state)} sort={state.sort} onSort={(sort) => setState({ ...state, sort })} ops={ops} />
           )}

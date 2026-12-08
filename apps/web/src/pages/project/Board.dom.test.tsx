@@ -76,6 +76,18 @@ function dropOn(columnName: string, itemId: string) {
 }
 
 describe("Board", () => {
+  it("shows a column's limit, and marks a column over it", async () => {
+    render(
+      <Board project={PROJECT} items={ITEMS} group="status" ops={ops} pendingTitles={{}} projectPublic={false} limits={[
+        { fieldId: "F_STATUS", optionId: "s_todo", limit: 1 },
+        { fieldId: "F_STATUS", optionId: "s_done", limit: 5 },
+      ]} />,
+    );
+    const todo = await screen.findByRole("region", { name: "Todo" });
+    expect(within(todo).getByText("over the limit of 1")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Done" })).getByText("limit 5")).toBeTruthy();
+  });
+
   it("shows each column as a labelled Zubra kanban-column with its heading and count, and passes axe", async () => {
     const { container } = renderBoard();
     const todo = await screen.findByRole("region", { name: "Todo" });

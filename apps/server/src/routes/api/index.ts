@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { UserRateLimiter, RateLimitedError } from "../../ratelimit";
 import { requireUser } from "../auth";
 import { automationRoutes } from "./automation";
+import { columnLimitRoutes } from "./column-limits";
 import { calendarRoutes } from "./calendar";
 import { chatRoutes } from "./chat";
 import { discussionRoutes } from "./discussions";
@@ -67,6 +68,7 @@ export async function apiRoutes(app: FastifyInstance, opts: ApiOptions & { track
   await app.register(discussionRoutes, opts);
   await app.register(chatRoutes, opts);
   await app.register(automationRoutes, opts);
+  await app.register(columnLimitRoutes, opts);
   await app.register(trackerRoutes, opts);
   await app.register(calendarRoutes, opts);
 }

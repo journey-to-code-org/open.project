@@ -128,3 +128,20 @@ export function members(owner: string, query = "", first = 25): Promise<{ member
   params.set("first", String(first));
   return request("GET", `${path("/api/owners/:owner/members", { owner })}?${params.toString()}`);
 }
+
+/** One board column's work-in-progress limit: an option of a single-select field. */
+export interface ColumnLimitView {
+  fieldId: string;
+  optionId: string;
+  limit: number;
+}
+
+/** The project's column limits (kept by open.project; GitHub Projects has none). */
+export function columnLimits(projectId: string): Promise<{ limits: ColumnLimitView[] }> {
+  return request("GET", path("/api/projects/:id/column-limits", { id: projectId }));
+}
+
+/** Sets one column's limit (1 to 999), or removes it with 0. Needs write access to the project. */
+export function setColumnLimit(projectId: string, fieldId: string, optionId: string, limit: number): Promise<void> {
+  return request("PUT", path("/api/projects/:id/column-limits", { id: projectId }), { fieldId, optionId, limit });
+}

@@ -104,3 +104,8 @@ export function convertDiscussion(
 ): Promise<{ issue: IssueSummary; linked: true; existing?: true }> {
   return request("POST", `${one(owner, repo, number)}/convert`, input);
 }
+
+/** The next page of a discussion's top-level comments (50, each with its first 20 replies), after `cursor`. */
+export function moreDiscussionComments(discussionId: string, cursor: string): Promise<{ comments: DiscussionView["comments"]; nextCursor: string | null }> {
+  return request("GET", `${path("/api/discussions/:id/comments", { id: discussionId })}?${new URLSearchParams({ cursor }).toString()}`);
+}

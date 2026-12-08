@@ -9,7 +9,15 @@ import { expectNoAxeViolations } from "../../test-dom";
 import { DiscussionPage, excerpt } from "./DiscussionPage";
 
 // Reads and writes go through the api module, replaced with stubs so no request is sent. The live feed is off.
-vi.mock("../../api", () => ({ getRepo: vi.fn(), getDiscussion: vi.fn(), commentDiscussion: vi.fn(), markAnswer: vi.fn(), setDiscussionState: vi.fn(), voteDiscussionPoll: vi.fn() }));
+vi.mock("../../api", () => ({
+  getRepo: vi.fn(),
+  getDiscussion: vi.fn(),
+  moreDiscussionComments: vi.fn(),
+  commentDiscussion: vi.fn(),
+  markAnswer: vi.fn(),
+  setDiscussionState: vi.fn(),
+  voteDiscussionPoll: vi.fn(),
+}));
 vi.mock("../../live", () => ({ useLiveInvalidation: () => ({ status: "off" }) }));
 
 const DISCUSSION: DiscussionView = {
@@ -133,6 +141,36 @@ describe("DiscussionPage comments", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Mark as answer" }));
     await waitFor(() => expect(api.markAnswer).toHaveBeenCalledWith("acme", "app", 12, "DC_1"));
+  });
+});
+
+describe("DiscussionPage, more comments", () => {
+  const later = (id: string) => ({ id, author: "linus", body: `Comment ${id}`, createdAt: "2026-12-06T00:00:00Z", url: null, isAnswer: false, replyCount: 0, replies: [] });
+
+  it("loads the next page under the comments, and keeps it after a new comment is posted", async () => {
+    vi.mocked(api.getDiscussion).mockResolvedValue({ ...DISCUSSION, commentCount: 3, commentsNextCursor: "c50" });
+    vi.mocked(api.moreDiscussionComments).mockResolvedValue({ comments: [later("DC_51"), later("DC_52")], nextCursor: null });
+    vi.mocked(api.commentDiscussion).mockResolvedValue({ id: "DC_9", author: "octocat", body: "x", createdAt: "2026-12-07T00:00:00Z", url: null });
+    const { container } = renderPage();
+    expect(await screen.findByText("Showing 1 of 3 comments, oldest first.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Load more comments" }));
+    expect(await screen.findByText("Comment DC_52")).toBeTruthy();
+    expect(api.moreDiscussionComments).toHaveBeenCalledWith("D_12", "c50");
+    expect(screen.queryByRole("button", { name: "Load more comments" })).toBeNull();
+    expect(container.querySelectorAll("chat-message")).toHaveLength(4);
+
+    // Posting re-reads the discussion and the same number of extra pages, so the list doesn't shrink back.
+    type("Thanks.");
+    fireEvent.click(await screen.findByRole("button", { name: "Comment" }));
+    await waitFor(() => expect(api.moreDiscussionComments).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("Comment DC_51")).toBeTruthy();
+  });
+
+  it("says how many replies in a thread are only on GitHub", async () => {
+    vi.mocked(api.getDiscussion).mockResolvedValue({ ...DISCUSSION, comments: [{ ...DISCUSSION.comments[0]!, replyCount: 23 }] });
+    renderPage();
+    const note = await screen.findByText(/22 more replies in this thread/);
+    expect(note.querySelector("a")?.getAttribute("href")).toBe(DISCUSSION.url);
   });
 });
 

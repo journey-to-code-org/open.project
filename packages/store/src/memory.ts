@@ -17,6 +17,7 @@ import type {
   OwnerNotice,
   Store,
   TeamsEndpoint,
+  ColumnLimit,
   TrackerAccount,
   TrackerCategory,
   TrackerLink,
@@ -104,7 +105,25 @@ export class MemoryStore implements Store {
    */
   private calendarFeeds = new Map<string, { info: CalendarFeedInfo; tokenHash: string; revokedAt: string | null }>();
 
+  private columnLimitRows = new Map<string, ColumnLimit>();
+
   constructor(private readonly now: () => number = Date.now) {}
+
+  async columnLimits(projectNodeId: string): Promise<ColumnLimit[]> {
+    return [...this.columnLimitRows.values()]
+      .filter((l) => l.projectNodeId === projectNodeId)
+      .sort((a, b) => a.fieldId.localeCompare(b.fieldId) || a.optionId.localeCompare(b.optionId))
+      .map((l) => ({ ...l }));
+  }
+  async setColumnLimit(input: { projectNodeId: string; fieldId: string; optionId: string; limit: number | null; setBy: number }): Promise<void> {
+    const key = JSON.stringify([input.projectNodeId, input.fieldId, input.optionId]);
+    if (input.limit === null) {
+      this.columnLimitRows.delete(key);
+      return;
+    }
+    if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 999) throw new RangeError("A column limit is a whole number from 1 to 999");
+    this.columnLimitRows.set(key, { projectNodeId: input.projectNodeId, fieldId: input.fieldId, optionId: input.optionId, limit: input.limit, setBy: input.setBy });
+  }
 
   async upsertUser(user: UserRecord) {
     this.users.set(user.githubId, structuredClone(user));

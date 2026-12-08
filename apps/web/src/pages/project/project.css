@@ -141,3 +141,9 @@
 /* Chat commands (D18) */
 .pj-link-code code { font-size: 1.05em; letter-spacing: 0.04em; }
 .pj-endpoint code { word-break: break-all; }
+
+/* Column limits (Settings) */
+.pj-limits { display: grid; gap: 8px; }
+.pj-limit-row { display: grid; grid-template-columns: minmax(8rem, 14rem) 7rem auto; align-items: center; gap: 8px; }
+.pj-limit-row input { width: 100%; box-sizing: border-box; }
+@media (max-width: 520px) { .pj-limit-row { grid-template-columns: 1fr 6rem; } .pj-limit-row .error { grid-column: 1 / -1; } }

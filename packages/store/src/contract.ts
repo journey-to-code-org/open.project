@@ -1129,6 +1129,33 @@ export function runStoreContract(label: string, open: () => Promise<StoreHandle>
         expect(await s.peekLinkCode(code)).toBeNull();
       });
     });
+
+    describe("board column limits (migration 013)", () => {
+      it("sets, replaces and removes a column's limit, per project and field", async () => {
+        const s = await openOne();
+        await s.setColumnLimit({ projectNodeId: "PVT_1", fieldId: "F_STATUS", optionId: "s_prog", limit: 3, setBy: 7 });
+        await s.setColumnLimit({ projectNodeId: "PVT_1", fieldId: "F_STATUS", optionId: "s_review", limit: 2, setBy: 7 });
+        await s.setColumnLimit({ projectNodeId: "PVT_2", fieldId: "F_STATUS", optionId: "s_prog", limit: 9, setBy: 8 });
+        await s.setColumnLimit({ projectNodeId: "PVT_1", fieldId: "F_STATUS", optionId: "s_prog", limit: 4, setBy: 8 });
+        expect(await s.columnLimits("PVT_1")).toEqual([
+          { projectNodeId: "PVT_1", fieldId: "F_STATUS", optionId: "s_prog", limit: 4, setBy: 8 },
+          { projectNodeId: "PVT_1", fieldId: "F_STATUS", optionId: "s_review", limit: 2, setBy: 7 },
+        ]);
+        await s.setColumnLimit({ projectNodeId: "PVT_1", fieldId: "F_STATUS", optionId: "s_prog", limit: null, setBy: 7 });
+        expect((await s.columnLimits("PVT_1")).map((l) => l.optionId)).toEqual(["s_review"]);
+        expect((await s.columnLimits("PVT_2"))[0]?.limit).toBe(9);
+        expect(await s.columnLimits("PVT_none")).toEqual([]);
+      });
+
+      it("refuses a limit outside 1 to 999, and removing a limit that isn't there is fine", async () => {
+        const s = await openOne();
+        for (const limit of [0, 1000, 2.5]) {
+          await expect(s.setColumnLimit({ projectNodeId: "PVT_1", fieldId: "F", optionId: "o", limit, setBy: 7 })).rejects.toThrow(/1 to 999/);
+        }
+        await s.setColumnLimit({ projectNodeId: "PVT_1", fieldId: "F", optionId: "o", limit: null, setBy: 7 });
+        expect(await s.columnLimits("PVT_1")).toEqual([]);
+      });
+    });
   });
 }
 

@@ -61,13 +61,26 @@ export function DiscussionPage({ route }: { route: Extract<Route, { name: "discu
   const [closing, setClosing] = useState(false);
   const [converting, setConverting] = useState(false);
   const generation = useRef(0);
+  // Pages of comments after the first 50, read with "Load more comments". A reload reads the same number again.
+  const [more, setMore] = useState<{ comments: ThreadComment[]; nextCursor: string | null; pages: number }>({ comments: [], nextCursor: null, pages: 0 });
+  const morePages = useRef(0);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const reload = useCallback(async () => {
     const mine = ++generation.current;
     try {
       const next = await api.getDiscussion(owner, repo, number);
+      const pages = morePages.current;
+      const extra: ThreadComment[] = [];
+      let cursor = next.commentsNextCursor;
+      for (let i = 0; i < pages && cursor; i++) {
+        const page = await api.moreDiscussionComments(next.id, cursor);
+        extra.push(...(page.comments as ThreadComment[]));
+        cursor = page.nextCursor;
+      }
       if (mine !== generation.current) return;
       setDiscussion(next);
+      setMore({ comments: extra, nextCursor: cursor, pages });
       setLoadError(null);
     } catch (err) {
       if (mine !== generation.current) return;
@@ -82,6 +95,8 @@ export function DiscussionPage({ route }: { route: Extract<Route, { name: "discu
     setLoadError(null);
     setReplying(null);
     setDraft("");
+    morePages.current = 0;
+    setMore({ comments: [], nextCursor: null, pages: 0 });
     void reload();
   }, [reload]);
 
@@ -104,6 +119,26 @@ export function DiscussionPage({ route }: { route: Extract<Route, { name: "discu
       return false;
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** Reads the next 50 comments and adds them under the ones shown. */
+  async function loadMore() {
+    if (!discussion) return;
+    const cursor = more.pages === 0 ? discussion.commentsNextCursor : more.nextCursor;
+    if (!cursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await api.moreDiscussionComments(discussion.id, cursor);
+      const mine = generation.current;
+      if (mine !== generation.current) return;
+      morePages.current += 1;
+      setMore((m) => ({ comments: [...m.comments, ...(page.comments as ThreadComment[])], nextCursor: page.nextCursor, pages: m.pages + 1 }));
+      setStatus(`${page.comments.length} more comment${page.comments.length === 1 ? "" : "s"} loaded.`);
+    } catch (err) {
+      setActionError(errorText(err));
+    } finally {
+      setLoadingMore(false);
     }
   }
 
@@ -164,7 +199,8 @@ export function DiscussionPage({ route }: { route: Extract<Route, { name: "discu
 
   const d = discussion;
   const availability = convertAvailability(d, info);
-  const comments = d.comments as ThreadComment[];
+  const comments = [...(d.comments as ThreadComment[]), ...more.comments];
+  const nextCursor = more.pages === 0 ? d.commentsNextCursor : more.nextCursor;
 
   return (
     <article className="discussion-page">
@@ -249,13 +285,9 @@ export function DiscussionPage({ route }: { route: Extract<Route, { name: "discu
 
       <section className="discussion-comments" aria-labelledby="comments-heading">
         <h2 id="comments-heading">Comments</h2>
-        {d.commentCount > comments.length && (
+        {nextCursor && (
           <p className="muted small">
-            Showing the first {comments.length} of {d.commentCount} comments.{" "}
-            <a href={d.url} target="_blank" rel="noopener noreferrer">
-              Read the rest on GitHub
-            </a>
-            .
+            Showing {comments.length} of {d.commentCount} comments, oldest first.
           </p>
         )}
         {comments.length === 0 && <p className="muted">No comments yet.</p>}
@@ -292,9 +324,24 @@ export function DiscussionPage({ route }: { route: Extract<Route, { name: "discu
                   ))}
                 </ol>
               )}
+              {c.replyCount > (c.replies?.length ?? 0) && (
+                <p className="muted small reply-more">
+                  {c.replyCount - (c.replies?.length ?? 0)} more {c.replyCount - (c.replies?.length ?? 0) === 1 ? "reply" : "replies"} in this thread.{" "}
+                  <a href={d.url} target="_blank" rel="noopener noreferrer">
+                    Read them on GitHub
+                  </a>
+                </p>
+              )}
             </li>
           ))}
         </ol>
+        {nextCursor && (
+          <p className="discussion-more">
+            <button type="button" className="button" onClick={() => void loadMore()} disabled={loadingMore}>
+              {loadingMore ? "Loading…" : "Load more comments"}
+            </button>
+          </p>
+        )}
 
         <div className="comment-composer">
           <VisibilityWarning visibility={visibility} repository={repository} action={replying ? "Your reply" : "Your comment"} />

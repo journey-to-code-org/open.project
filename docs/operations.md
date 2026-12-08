@@ -32,6 +32,7 @@ production.
 | `008_installations.sql` | Installation lifecycle status |
 | `009_trackers.sql` | Tracker links (`tracker_links`), tickets waiting for a creator to link (`tracker_pending`), tracker accounts (`tracker_accounts`) and one-time link codes (`tracker_link_codes`). See `docs/tracker-setup.md` and ADR 0012. |
 | `010_owner_notices.sql` | Owner notices (`owner_notices`) for the people who linked a Discord or chat channel (ADR 0012, D62). |
+| `013_column_limits.sql` | Work-in-progress limits on board columns (`project_column_limits`), ids only. Set in a project's Settings by anyone GitHub says can edit the project. |
 
 - The web build must exist for the server to serve the UI. A missing `apps/web/dist` logs a warning at
   boot. Run `npm run build` first.
@@ -319,7 +320,7 @@ Each item is a live check. None of them is claimed as done.
       buttons, polls, Manage Channels enforcement, and bot permissions, in a test guild.
 - [ ] **LV5.** Slack and Teams posts to a workspace and a Teams channel the owner controls. Check the Teams
       host allowlist.
-- [ ] **LV6.** Migrations `002` to `012` on the production Postgres, and the Postgres contract suite in CI. `009`
+- [ ] **LV6.** Migrations `002` to `013` on the production Postgres, and the Postgres contract suite in CI. `009`
       (trackers), `010` (owner notices), `011` (calendar feeds) and `012` (chat commands) are new since the last deploy.
 - [ ] **LV7.** potomac-hq, read only: PR list, checks, release status and deploy status, with the owner's
       session. Changelog and release PRs only after owner approval, on a sandbox branch. **Merges are never

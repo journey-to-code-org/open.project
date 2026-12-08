@@ -1,5 +1,5 @@
 import type { Project } from "@open-project/core";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, useRef } from "react";
 import * as api from "../../api";
 import type { ColumnLimitView } from "../../api/projects";
 import { LiveRegion } from "../../components/LiveRegion";
@@ -104,7 +104,14 @@ function FieldLimits({
   const initial = () => Object.fromEntries(field.options.map((o) => [o.id, String(limitFor(stored, field.id, o.id) || "")]));
   const [drafts, setDrafts] = useState<Record<string, string>>(initial);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setDrafts(initial()), [stored, field.id]);
+  // The boxes follow the stored limits when those change (after a save). Not on the first render: the drafts
+  // already start from them, and resetting then could wipe out a number typed straight away.
+  const shown = useRef(stored);
+  useEffect(() => {
+    if (shown.current === stored) return;
+    shown.current = stored;
+    setDrafts(initial());
+  }, [stored, field.id]);
 
   const invalid = Object.values(drafts).some((t) => !validLimit(t));
   const changes = invalid ? [] : limitChanges(stored, field.id, drafts);
